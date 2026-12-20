@@ -1,4 +1,6 @@
 """Real GitHub operations against the sandbox repository only."""
+import time
+
 import httpx
 
 from app.config import settings
@@ -30,6 +32,22 @@ def _http() -> tuple[httpx.Client, str]:
     return _client, _repo or settings.github_repo
 
 
+def _wait_in_list(http: httpx.Client, repo: str, number: int, state: str | None = None,
+                  attempts: int = 10, delay: float = 1.0) -> bool:
+    """GitHub's issue list can lag about a second behind a write.
+    After create or close, wait until the list shows the change, so later
+    lookups by marker are reliable. Returns False if it never showed up."""
+    for _ in range(attempts):
+        r = http.get(f"/repos/{repo}/issues",
+                     params={"state": "all", "per_page": 100, "sort": "created", "direction": "desc"})
+        r.raise_for_status()
+        for item in r.json():
+            if item["number"] == number and "pull_request" not in item and (state is None or item["state"] == state):
+                return True
+        time.sleep(delay)
+    return False
+
+
 def _tag(marker: str) -> str:
     return f"<!-- undoable:{marker} -->"
 
@@ -47,6 +65,7 @@ def create_issue(title: str, body: str, marker: str) -> dict:
     r = http.post(f"/repos/{repo}/issues", json={"title": title, "body": f"{body}\n\n{_tag(marker)}"})
     r.raise_for_status()
     data = r.json()
+    _wait_in_list(http, repo, data["number"])
     return {"issue_number": data["number"], "state": data["state"]}
 
 
@@ -56,6 +75,7 @@ def close_issue(issue_number) -> dict:
     n = _int(issue_number, "issue_number")
     r = http.patch(f"/repos/{repo}/issues/{n}", json={"state": "closed"})
     r.raise_for_status()
+    _wait_in_list(http, repo, n, state="closed")
     return {"issue_number": n, "state": r.json()["state"]}
 
 

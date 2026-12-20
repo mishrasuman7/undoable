@@ -145,6 +145,7 @@ def test_fault_fires_only_once(world):
 class FakeGitHub:
     def __init__(self):
         self.issues: list[dict] = []
+        self.hide_next_lists = 0  # simulates GitHub's list lagging behind writes
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
@@ -155,7 +156,11 @@ class FakeGitHub:
             self.issues.append(issue)
             return httpx.Response(201, json=issue)
         if method == "GET" and path == "/repos/o/r/issues":
-            return httpx.Response(200, json=list(reversed(self.issues)))
+            visible = list(self.issues)
+            if self.hide_next_lists > 0:
+                self.hide_next_lists -= 1
+                visible = visible[:-1]
+            return httpx.Response(200, json=list(reversed(visible)))
         m = re.fullmatch(r"/repos/o/r/issues/(\d+)", path)
         if m:
             n = int(m.group(1))
@@ -185,6 +190,13 @@ def test_github_create_find_close(fake_github):
     run_operation("github.close_issue", {"issue_number": str(created["issue_number"])})
     assert run_operation("github.find_issue_by_marker", {"marker": "order-1"})["state"] == "closed"
     assert run_operation("github.get_issue", {"issue_number": str(created["issue_number"])})["exists"]
+
+
+def test_github_create_waits_for_the_lagging_list(fake_github, monkeypatch):
+    monkeypatch.setattr(github_world.time, "sleep", lambda _s: None)
+    fake_github.hide_next_lists = 2
+    run_operation("github.create_issue", {"title": "T", "body": "B", "marker": "order-9"})
+    assert run_operation("github.find_issue_by_marker", {"marker": "order-9"})["exists"] is True
 
 
 def test_github_find_when_missing(fake_github):

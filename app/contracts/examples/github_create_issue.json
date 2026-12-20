@@ -1,0 +1,25 @@
+{
+  "id": "github.create_issue",
+  "description": "Open a fulfilment issue. Reversible: the issue can be closed.",
+  "action": {
+    "operation": "github.create_issue",
+    "params": {"title": "${input.title}", "body": "${input.body}", "marker": "${input.marker}"}
+  },
+  "inputs": ["title", "body", "marker"],
+  "action_class": "reversible",
+  "preconditions": [
+    {"read": {"operation": "github.find_issue_by_marker", "params": {"marker": "${input.marker}"}},
+     "expect": {"path": "exists", "op": "eq", "value": false}}
+  ],
+  "status_check": {
+    "read": {"operation": "github.find_issue_by_marker", "params": {"marker": "${input.marker}"}},
+    "expect": {"path": "exists", "op": "eq", "value": true}
+  },
+  "undo": [
+    {"operation": "github.close_issue", "params": {"issue_number": "${result.issue_number}"}}
+  ],
+  "invariants": [
+    {"read": {"operation": "github.find_issue_by_marker", "params": {"marker": "${input.marker}"}},
+     "expect": {"path": "state", "op": "eq", "value": "closed"}}
+  ]
+}

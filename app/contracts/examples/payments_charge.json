@@ -1,0 +1,25 @@
+{
+  "id": "payments.charge",
+  "description": "Charge the customer for an order. Compensable: a refund offsets it.",
+  "action": {
+    "operation": "payments.charge",
+    "params": {"order_ref": "${input.order_ref}", "amount": "${input.amount}", "idempotency_key": "${input.idempotency_key}"}
+  },
+  "inputs": ["order_ref", "amount", "idempotency_key"],
+  "action_class": "compensable",
+  "preconditions": [
+    {"read": {"operation": "payments.get_charge", "params": {"order_ref": "${input.order_ref}"}},
+     "expect": {"path": "exists", "op": "eq", "value": false}}
+  ],
+  "status_check": {
+    "read": {"operation": "payments.get_charge", "params": {"order_ref": "${input.order_ref}"}},
+    "expect": {"path": "exists", "op": "eq", "value": true}
+  },
+  "undo": [
+    {"operation": "payments.refund", "params": {"charge_id": "${result.charge_id}", "amount": "${result.amount}"}}
+  ],
+  "invariants": [
+    {"read": {"operation": "payments.get_charge", "params": {"order_ref": "${input.order_ref}"}},
+     "expect": {"path": "status", "op": "eq", "value": "refunded"}}
+  ]
+}

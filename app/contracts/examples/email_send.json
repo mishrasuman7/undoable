@@ -1,0 +1,14 @@
+{
+  "id": "email.send",
+  "description": "Send the confirmation email. Irreversible: it cannot be recalled, so it must run last.",
+  "action": {
+    "operation": "email.send",
+    "params": {"order_ref": "${input.order_ref}", "to": "${input.to}", "subject": "${input.subject}"}
+  },
+  "inputs": ["order_ref", "to", "subject"],
+  "action_class": "irreversible",
+  "status_check": {
+    "read": {"operation": "email.get_status", "params": {"order_ref": "${input.order_ref}"}},
+    "expect": {"path": "exists", "op": "eq", "value": true}
+  }
+}

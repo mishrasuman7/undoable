@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    container_name: undoable-db
+    environment:
+      POSTGRES_USER: undoable
+      POSTGRES_PASSWORD: undoable
+      POSTGRES_DB: undoable
+    ports:
+      - "5432:5432"
+    volumes:
+      - undoable-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U undoable"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  undoable-data:

@@ -58,6 +58,7 @@ def check_gemini() -> str:
 
 CHECKS = [
     ("PostgreSQL", check_db, True),
+    ("Stripe (test mode)", check_stripe, True),
     ("GitHub test repo", check_github, True),
     ("Gemini API", check_gemini, False),  # optional until Step 3
 ]

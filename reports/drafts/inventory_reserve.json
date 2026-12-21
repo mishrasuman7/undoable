@@ -1,0 +1,122 @@
+{
+  "id": "inventory.reserve",
+  "version": 1,
+  "description": "Reserve stock for an order. Compensable: the reservation can be released.",
+  "action": {
+    "operation": "inventory.reserve",
+    "params": {
+      "sku": "${input.sku}",
+      "qty": "${input.qty}",
+      "order_ref": "${input.order_ref}"
+    }
+  },
+  "inputs": [
+    "order_ref",
+    "qty",
+    "sku"
+  ],
+  "action_class": "compensable",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "inventory.get_reservation",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "inventory.get_reservation",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "inventory.release",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "inventory.get_reservation",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "status",
+        "op": "eq",
+        "value": "released"
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.615754Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.656897Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.666156Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.676506Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.685362Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.693704Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.701304Z"
+    },
+    {
+      "case": "no collateral changes",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:31.728755Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

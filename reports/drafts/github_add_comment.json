@@ -1,0 +1,106 @@
+{
+  "id": "github.add_comment",
+  "version": 1,
+  "description": "Comment on an issue. Reversible: the comment can be deleted.",
+  "action": {
+    "operation": "github.add_comment",
+    "params": {
+      "issue_number": "${input.issue_number}",
+      "body": "${input.body}"
+    }
+  },
+  "inputs": [
+    "body",
+    "issue_number"
+  ],
+  "action_class": "reversible",
+  "preconditions": [],
+  "status_check": {
+    "read": {
+      "operation": "github.get_issue",
+      "params": {
+        "issue_number": "${input.issue_number}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "github.delete_comment",
+      "params": {
+        "comment_id": "${result.comment_id}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "github.get_comment",
+        "params": {
+          "comment_id": "${result.comment_id}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:13.302103Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:13.915487Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:14.934679Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:15.757437Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:17.329106Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:18.097769Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:18.469172Z"
+    },
+    {
+      "case": "no collateral changes",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:18.990460Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

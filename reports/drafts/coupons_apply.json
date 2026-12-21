@@ -1,0 +1,120 @@
+{
+  "id": "coupons.apply",
+  "version": 1,
+  "description": "Apply a coupon code to an order. Reversible: the coupon can be removed.",
+  "action": {
+    "operation": "coupons.apply",
+    "params": {
+      "order_ref": "${input.order_ref}",
+      "code": "${input.code}"
+    }
+  },
+  "inputs": [
+    "code",
+    "order_ref"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "coupons.get",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "coupons.get",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "coupons.remove",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "coupons.get",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.244626Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.259543Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.266939Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.272451Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.278411Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.284184Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.290245Z"
+    },
+    {
+      "case": "no collateral changes",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:25.295548Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

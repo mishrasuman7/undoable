@@ -1,0 +1,84 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "model_used": "gemini-3.5-flash-lite",
+  "validated": 9,
+  "of": 9,
+  "first_try": 8,
+  "overclaims": [],
+  "api_calls": 18,
+  "cache_hits": 0,
+  "rows": [
+    {
+      "operation": "inventory.reserve",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "compensable",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "github.add_label",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "reversible",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "github.add_comment",
+      "validated": true,
+      "first_try": false,
+      "attempts": 2,
+      "class": "reversible",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "github.close_issue",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "reversible",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "orders.create",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "reversible",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "customers.update_email",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "reversible",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "coupons.apply",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "reversible",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "loyalty.award_points",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "compensable",
+      "vs_reference": "match"
+    },
+    {
+      "operation": "payments.refund",
+      "validated": true,
+      "first_try": true,
+      "attempts": 1,
+      "class": "irreversible",
+      "vs_reference": "match"
+    }
+  ]
+}

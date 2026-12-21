@@ -1,0 +1,124 @@
+{
+  "id": "github.add_label",
+  "version": 1,
+  "description": "Add a label to an issue. Reversible: the label can be removed.",
+  "action": {
+    "operation": "github.add_label",
+    "params": {
+      "issue_number": "${input.issue_number}",
+      "label": "${input.label}"
+    }
+  },
+  "inputs": [
+    "issue_number",
+    "label"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "github.has_label",
+        "params": {
+          "issue_number": "${input.issue_number}",
+          "label": "${input.label}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "github.has_label",
+      "params": {
+        "issue_number": "${input.issue_number}",
+        "label": "${input.label}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "github.remove_label",
+      "params": {
+        "issue_number": "${result.issue_number}",
+        "label": "${result.label}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "github.has_label",
+        "params": {
+          "issue_number": "${input.issue_number}",
+          "label": "${input.label}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:47.204079Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:48.304814Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:49.307740Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:49.806565Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:50.338239Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:51.401498Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:52.094450Z"
+    },
+    {
+      "case": "no collateral changes",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:25:52.645621Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

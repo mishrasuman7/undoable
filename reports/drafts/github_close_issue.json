@@ -1,0 +1,112 @@
+{
+  "id": "github.close_issue",
+  "version": 1,
+  "description": "Close a GitHub issue. Reversible: the issue can be reopened.",
+  "action": {
+    "operation": "github.close_issue",
+    "params": {
+      "issue_number": "${input.issue_number}"
+    }
+  },
+  "inputs": [
+    "issue_number"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "github.get_issue",
+        "params": {
+          "issue_number": "${input.issue_number}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": true
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "github.get_issue",
+      "params": {
+        "issue_number": "${input.issue_number}"
+      }
+    },
+    "expect": {
+      "path": "state",
+      "op": "eq",
+      "value": "closed"
+    }
+  },
+  "undo": [
+    {
+      "operation": "github.reopen_issue",
+      "params": {
+        "issue_number": "${result.issue_number}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "github.get_issue",
+        "params": {
+          "issue_number": "${input.issue_number}"
+        }
+      },
+      "expect": {
+        "path": "state",
+        "op": "eq",
+        "value": "open"
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:35.351288Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:35.901299Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:37.752959Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:38.316873Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:38.877206Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:40.631619Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:26:41.451599Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_repo: str = ""  # owner/name
     gemini_api_key: str = ""
+    gemini_fallback_models: str = ""  # comma-separated, used when the main model is busy
+    gemini_model: str = ""  # e.g. a model name from: python -m scripts.list_models
 
 
 settings = Settings()

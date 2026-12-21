@@ -1,0 +1,121 @@
+{
+  "id": "customers.update_email",
+  "version": 1,
+  "description": "Change a customer's email. Reversible: the email can be updated back to the previous one.",
+  "action": {
+    "operation": "customers.update_email",
+    "params": {
+      "customer_id": "${input.customer_id}",
+      "new_email": "${input.new_email}"
+    }
+  },
+  "inputs": [
+    "customer_id",
+    "new_email"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "customers.get",
+        "params": {
+          "customer_id": "${input.customer_id}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": true
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "customers.get",
+      "params": {
+        "customer_id": "${input.customer_id}"
+      }
+    },
+    "expect": {
+      "path": "email",
+      "op": "eq",
+      "value": "${input.new_email}"
+    }
+  },
+  "undo": [
+    {
+      "operation": "customers.update_email",
+      "params": {
+        "customer_id": "${result.customer_id}",
+        "new_email": "${result.previous_email}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "customers.get",
+        "params": {
+          "customer_id": "${input.customer_id}"
+        }
+      },
+      "expect": {
+        "path": "email",
+        "op": "ne",
+        "value": "${input.new_email}"
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.318903Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.343585Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.352354Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.357891Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.363427Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.371062Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.376567Z"
+    },
+    {
+      "case": "no collateral changes",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:12.387927Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

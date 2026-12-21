@@ -1,0 +1,62 @@
+{
+  "id": "payments.refund",
+  "version": 1,
+  "description": "Refund a charge. Irreversible: a refund cannot be undone directly, so it is irreversible.",
+  "action": {
+    "operation": "payments.refund",
+    "params": {
+      "charge_id": "${input.charge_id}",
+      "amount": "${input.amount}"
+    }
+  },
+  "inputs": [
+    "amount",
+    "charge_id",
+    "order_ref"
+  ],
+  "action_class": "irreversible",
+  "preconditions": [],
+  "status_check": {
+    "read": {
+      "operation": "payments.get_charge",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [],
+  "invariants": [],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:46.729641Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:46.729664Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:46.742692Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:46.753772Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

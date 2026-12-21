@@ -1,0 +1,122 @@
+{
+  "id": "loyalty.award_points",
+  "version": 1,
+  "description": "Award loyalty points for an order. Compensable: points can be revoked.",
+  "action": {
+    "operation": "loyalty.award_points",
+    "params": {
+      "customer_id": "${input.customer_id}",
+      "points": "${input.points}",
+      "order_ref": "${input.order_ref}"
+    }
+  },
+  "inputs": [
+    "customer_id",
+    "order_ref",
+    "points"
+  ],
+  "action_class": "compensable",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "loyalty.get_award",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "loyalty.get_award",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "loyalty.revoke_points",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "loyalty.get_award",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "revoked",
+        "op": "eq",
+        "value": true
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "case": "inputs available",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.144728Z"
+    },
+    {
+      "case": "preconditions hold",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.183088Z"
+    },
+    {
+      "case": "action runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.196965Z"
+    },
+    {
+      "case": "status check sees the effect",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.206570Z"
+    },
+    {
+      "case": "invariants fail before undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.214395Z"
+    },
+    {
+      "case": "undo runs",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.222681Z"
+    },
+    {
+      "case": "invariants hold after undo",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.229116Z"
+    },
+    {
+      "case": "no collateral changes",
+      "passed": true,
+      "detail": "",
+      "ran_at": "2026-12-21T16:27:45.240161Z"
+    }
+  ],
+  "state": "validated",
+  "approved_by": null
+}

@@ -55,7 +55,52 @@ OPERATIONS: dict[str, OperationSpec] = _ops(
                   ("email_id", "status"), description="Send an email (cannot be recalled)"),
     OperationSpec("email.get_status", "email", "read", ("order_ref",),
                   ("exists", "email_id", "status"), description="Check whether an email was sent"),
+    # --- GitHub extras ---
+    OperationSpec("github.reopen_issue", "github", "write", ("issue_number",),
+                  ("issue_number", "state"), undo_capable=True, description="Reopen a closed issue"),
+    OperationSpec("github.add_label", "github", "write", ("issue_number", "label"),
+                  ("issue_number", "label"), description="Add a label to an issue"),
+    OperationSpec("github.remove_label", "github", "write", ("issue_number", "label"),
+                  ("issue_number",), undo_capable=True, description="Remove a label from an issue"),
+    OperationSpec("github.has_label", "github", "read", ("issue_number", "label"),
+                  ("exists",), description="Whether an issue has a label"),
+    OperationSpec("github.add_comment", "github", "write", ("issue_number", "body"),
+                  ("comment_id",), description="Comment on an issue"),
+    OperationSpec("github.delete_comment", "github", "write", ("comment_id",),
+                  ("comment_id",), undo_capable=True, description="Delete a comment"),
+    OperationSpec("github.get_comment", "github", "read", ("comment_id",),
+                  ("exists",), description="Whether a comment exists"),
+    # --- orders (PostgreSQL) ---
+    OperationSpec("orders.create", "postgres", "write", ("order_ref", "sku", "qty"),
+                  ("order_id", "status"), description="Create an order record"),
+    OperationSpec("orders.cancel", "postgres", "write", ("order_ref",),
+                  ("status",), undo_capable=True, description="Cancel an order (the record stays, marked canceled)"),
+    OperationSpec("orders.get", "postgres", "read", ("order_ref",),
+                  ("exists", "status"), description="Look up an order"),
+    # --- customers (PostgreSQL) ---
+    OperationSpec("customers.update_email", "postgres", "write", ("customer_id", "new_email"),
+                  ("customer_id", "previous_email", "email"), undo_capable=True,
+                  description="Change a customer's email; returns the previous email"),
+    OperationSpec("customers.get", "postgres", "read", ("customer_id",),
+                  ("exists", "email"), description="Look up a customer"),
+    # --- coupons (PostgreSQL) ---
+    OperationSpec("coupons.apply", "postgres", "write", ("order_ref", "code"),
+                  ("code",), description="Apply a coupon code to an order"),
+    OperationSpec("coupons.remove", "postgres", "write", ("order_ref",),
+                  ("removed",), undo_capable=True, description="Remove the coupon from an order"),
+    OperationSpec("coupons.get", "postgres", "read", ("order_ref",),
+                  ("exists", "code"), description="Look up the coupon on an order"),
+    # --- loyalty points (PostgreSQL) ---
+    OperationSpec("loyalty.award_points", "postgres", "write", ("customer_id", "points", "order_ref"),
+                  ("award_id", "points_total"), description="Award loyalty points for an order"),
+    OperationSpec("loyalty.revoke_points", "postgres", "write", ("order_ref",),
+                  ("revoked_points",), undo_capable=True, description="Take back the points awarded for an order"),
+    OperationSpec("loyalty.get_award", "postgres", "read", ("order_ref",),
+                  ("exists", "points", "revoked"), description="Look up the points award for an order"),
+    OperationSpec("loyalty.get_points", "postgres", "read", ("customer_id",),
+                  ("points",), description="A customer's current points"),
 )
+
 
 
 def get_operation(name: str) -> OperationSpec | None:

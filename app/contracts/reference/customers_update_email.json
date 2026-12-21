@@ -1,0 +1,68 @@
+{
+  "id": "customers.update_email",
+  "description": "Change a customer's email. Reversible: write back the previous email returned by the action.",
+  "action": {
+    "operation": "customers.update_email",
+    "params": {
+      "customer_id": "${input.customer_id}",
+      "new_email": "${input.new_email}"
+    }
+  },
+  "inputs": [
+    "customer_id",
+    "new_email"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "customers.get",
+        "params": {
+          "customer_id": "${input.customer_id}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": true
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "customers.get",
+      "params": {
+        "customer_id": "${input.customer_id}"
+      }
+    },
+    "expect": {
+      "path": "email",
+      "op": "eq",
+      "value": "${input.new_email}"
+    }
+  },
+  "undo": [
+    {
+      "operation": "customers.update_email",
+      "params": {
+        "customer_id": "${input.customer_id}",
+        "new_email": "${result.previous_email}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "customers.get",
+        "params": {
+          "customer_id": "${input.customer_id}"
+        }
+      },
+      "expect": {
+        "path": "email",
+        "op": "eq",
+        "value": "${result.previous_email}"
+      }
+    }
+  ]
+}

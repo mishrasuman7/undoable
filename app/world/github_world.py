@@ -103,3 +103,78 @@ def find_issue_by_marker(marker: str) -> dict:
         if _tag(marker) in (item.get("body") or ""):
             return {"exists": True, "issue_number": item["number"], "state": item["state"]}
     return {"exists": False, "issue_number": None, "state": None}
+
+
+def _quote(label: str) -> str:
+    from urllib.parse import quote
+    return quote(label, safe="")
+
+
+@faultable("github.reopen_issue")
+def reopen_issue(issue_number) -> dict:
+    http, repo = _http()
+    n = _int(issue_number, "issue_number")
+    r = http.patch(f"/repos/{repo}/issues/{n}", json={"state": "open"})
+    r.raise_for_status()
+    _wait_in_list(http, repo, n, state="open")
+    return {"issue_number": n, "state": r.json()["state"]}
+
+
+@faultable("github.add_label")
+def add_label(issue_number, label: str) -> dict:
+    http, repo = _http()
+    n = _int(issue_number, "issue_number")
+    r = http.post(f"/repos/{repo}/issues/{n}/labels", json={"labels": [label]})
+    r.raise_for_status()
+    return {"issue_number": n, "label": label}
+
+
+@faultable("github.remove_label")
+def remove_label(issue_number, label: str) -> dict:
+    http, repo = _http()
+    n = _int(issue_number, "issue_number")
+    r = http.delete(f"/repos/{repo}/issues/{n}/labels/{_quote(label)}")
+    if r.status_code != 404:  # 404 means it is already gone
+        r.raise_for_status()
+    return {"issue_number": n}
+
+
+@faultable("github.has_label")
+def has_label(issue_number, label: str) -> dict:
+    http, repo = _http()
+    n = _int(issue_number, "issue_number")
+    r = http.get(f"/repos/{repo}/issues/{n}/labels")
+    if r.status_code == 404:
+        return {"exists": False}
+    r.raise_for_status()
+    return {"exists": any(item["name"] == label for item in r.json())}
+
+
+@faultable("github.add_comment")
+def add_comment(issue_number, body: str) -> dict:
+    http, repo = _http()
+    n = _int(issue_number, "issue_number")
+    r = http.post(f"/repos/{repo}/issues/{n}/comments", json={"body": body})
+    r.raise_for_status()
+    return {"comment_id": r.json()["id"]}
+
+
+@faultable("github.delete_comment")
+def delete_comment(comment_id) -> dict:
+    http, repo = _http()
+    cid = _int(comment_id, "comment_id")
+    r = http.delete(f"/repos/{repo}/issues/comments/{cid}")
+    if r.status_code != 404:
+        r.raise_for_status()
+    return {"comment_id": cid}
+
+
+@faultable("github.get_comment")
+def get_comment(comment_id) -> dict:
+    http, repo = _http()
+    cid = _int(comment_id, "comment_id")
+    r = http.get(f"/repos/{repo}/issues/comments/{cid}")
+    if r.status_code == 404:
+        return {"exists": False}
+    r.raise_for_status()
+    return {"exists": True}

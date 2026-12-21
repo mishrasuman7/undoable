@@ -134,3 +134,15 @@ def test_validated_without_evidence_cannot_transition():
     c = load_contract(raw("payments_charge.json"))
     with pytest.raises(ValidationError):
         transition(c, ContractState.VALIDATED)
+
+
+def test_bad_reference_in_expectation_value_rejected():
+    mutate("payments_charge.json", lambda d: d["invariants"][0]["expect"].update(value="${input.missing}"))
+
+
+def test_result_reference_in_expectation_not_allowed_in_status_check():
+    mutate("payments_charge.json", lambda d: d["status_check"]["expect"].update(op="eq", value="${result.charge_id}"))
+
+
+def test_unknown_result_field_in_expectation_rejected():
+    mutate("payments_charge.json", lambda d: d["invariants"][0]["expect"].update(value="${result.nope}"))

@@ -1,0 +1,67 @@
+{
+  "id": "github.add_comment",
+  "description": "Comment on an issue. Reversible: delete the comment by its id.",
+  "action": {
+    "operation": "github.add_comment",
+    "params": {
+      "issue_number": "${input.issue_number}",
+      "body": "${input.body}"
+    }
+  },
+  "inputs": [
+    "issue_number",
+    "body"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "github.get_issue",
+        "params": {
+          "issue_number": "${input.issue_number}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": true
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "github.get_issue",
+      "params": {
+        "issue_number": "${input.issue_number}"
+      }
+    },
+    "expect": {
+      "path": "comment_count",
+      "op": "gte",
+      "value": 1
+    }
+  },
+  "undo": [
+    {
+      "operation": "github.delete_comment",
+      "params": {
+        "comment_id": "${result.comment_id}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "github.get_comment",
+        "params": {
+          "comment_id": "${result.comment_id}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ]
+}

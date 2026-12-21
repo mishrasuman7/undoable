@@ -1,0 +1,67 @@
+{
+  "id": "coupons.apply",
+  "description": "Apply a coupon to an order. Reversible: remove it.",
+  "action": {
+    "operation": "coupons.apply",
+    "params": {
+      "order_ref": "${input.order_ref}",
+      "code": "${input.code}"
+    }
+  },
+  "inputs": [
+    "order_ref",
+    "code"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "coupons.get",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "coupons.get",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "coupons.remove",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "coupons.get",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ]
+}

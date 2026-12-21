@@ -1,0 +1,71 @@
+{
+  "id": "github.add_label",
+  "description": "Add a label to an issue. Reversible: remove the label.",
+  "action": {
+    "operation": "github.add_label",
+    "params": {
+      "issue_number": "${input.issue_number}",
+      "label": "${input.label}"
+    }
+  },
+  "inputs": [
+    "issue_number",
+    "label"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "github.has_label",
+        "params": {
+          "issue_number": "${input.issue_number}",
+          "label": "${input.label}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "github.has_label",
+      "params": {
+        "issue_number": "${input.issue_number}",
+        "label": "${input.label}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "github.remove_label",
+      "params": {
+        "issue_number": "${input.issue_number}",
+        "label": "${input.label}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "github.has_label",
+        "params": {
+          "issue_number": "${input.issue_number}",
+          "label": "${input.label}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ]
+}

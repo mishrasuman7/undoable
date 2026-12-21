@@ -1,0 +1,65 @@
+{
+  "id": "github.close_issue",
+  "description": "Close an issue. Reversible: reopen it.",
+  "action": {
+    "operation": "github.close_issue",
+    "params": {
+      "issue_number": "${input.issue_number}"
+    }
+  },
+  "inputs": [
+    "issue_number"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "github.get_issue",
+        "params": {
+          "issue_number": "${input.issue_number}"
+        }
+      },
+      "expect": {
+        "path": "state",
+        "op": "eq",
+        "value": "open"
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "github.get_issue",
+      "params": {
+        "issue_number": "${input.issue_number}"
+      }
+    },
+    "expect": {
+      "path": "state",
+      "op": "eq",
+      "value": "closed"
+    }
+  },
+  "undo": [
+    {
+      "operation": "github.reopen_issue",
+      "params": {
+        "issue_number": "${input.issue_number}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "github.get_issue",
+        "params": {
+          "issue_number": "${input.issue_number}"
+        }
+      },
+      "expect": {
+        "path": "state",
+        "op": "eq",
+        "value": "open"
+      }
+    }
+  ]
+}

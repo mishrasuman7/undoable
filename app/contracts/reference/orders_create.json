@@ -1,0 +1,69 @@
+{
+  "id": "orders.create",
+  "description": "Create an order. Compensable: cancelling keeps the record, marked canceled.",
+  "action": {
+    "operation": "orders.create",
+    "params": {
+      "order_ref": "${input.order_ref}",
+      "sku": "${input.sku}",
+      "qty": "${input.qty}"
+    }
+  },
+  "inputs": [
+    "order_ref",
+    "sku",
+    "qty"
+  ],
+  "action_class": "compensable",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "orders.get",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "orders.get",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "orders.cancel",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "orders.get",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "status",
+        "op": "eq",
+        "value": "canceled"
+      }
+    }
+  ]
+}

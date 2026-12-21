@@ -1,0 +1,69 @@
+{
+  "id": "inventory.reserve",
+  "description": "Reserve stock for an order. Reversible: releasing the reservation returns the stock.",
+  "action": {
+    "operation": "inventory.reserve",
+    "params": {
+      "sku": "${input.sku}",
+      "qty": "${input.qty}",
+      "order_ref": "${input.order_ref}"
+    }
+  },
+  "inputs": [
+    "sku",
+    "qty",
+    "order_ref"
+  ],
+  "action_class": "reversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "inventory.get_reservation",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "exists",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "inventory.get_reservation",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "exists",
+      "op": "eq",
+      "value": true
+    }
+  },
+  "undo": [
+    {
+      "operation": "inventory.release",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "read": {
+        "operation": "inventory.get_reservation",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "status",
+        "op": "eq",
+        "value": "released"
+      }
+    }
+  ]
+}

@@ -127,10 +127,23 @@ class Contract(Strict):
                 if name not in action_spec.returns:
                     raise ValueError(f"{where}: '{self.action.operation}' does not return '{name}'")
 
-    def _check_expectation(self, chk: Check, where: str) -> None:
+    def _check_expectation(self, chk: Check, where: str, allow_result: bool = False) -> None:
         spec = OPERATIONS[chk.read.operation]
         if chk.expect.path not in spec.returns:
             raise ValueError(f"{where}: '{chk.read.operation}' does not return '{chk.expect.path}'")
+        value = chk.expect.value
+        if isinstance(value, str) and "${" in value:
+            m = REF_PATTERN.match(value)
+            if not m:
+                raise ValueError(f"{where}: malformed reference '{value}'")
+            source, name = m.groups()
+            if source == "input" and name not in self.inputs:
+                raise ValueError(f"{where}: ${{input.{name}}} is not a declared input")
+            if source == "result":
+                if not allow_result:
+                    raise ValueError(f"{where}: result references are not available here")
+                if name not in OPERATIONS[self.action.operation].returns:
+                    raise ValueError(f"{where}: '{self.action.operation}' does not return '{name}'")
 
     # ---------- validation ----------
     @model_validator(mode="after")
@@ -148,7 +161,7 @@ class Contract(Strict):
             self._check_call(step, where=f"undo[{i}]", kind="write", allow_result=True, undo_only=True)
         for i, c in enumerate(self.invariants):
             self._check_call(c.read, where=f"invariants[{i}]", kind="read", allow_result=True)
-            self._check_expectation(c, f"invariants[{i}]")
+            self._check_expectation(c, f"invariants[{i}]", allow_result=True)
 
         if self.action_class == ActionClass.IRREVERSIBLE:
             if self.undo:

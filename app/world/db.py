@@ -37,6 +37,25 @@ CREATE TABLE world.emails (
     status text NOT NULL DEFAULT 'sent',
     created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE world.orders (
+    order_id serial PRIMARY KEY,
+    order_ref text UNIQUE NOT NULL,
+    sku text NOT NULL REFERENCES world.stock(sku),
+    qty int NOT NULL CHECK (qty > 0),
+    status text NOT NULL DEFAULT 'created'
+);
+CREATE TABLE world.customers (customer_id text PRIMARY KEY, email text NOT NULL);
+CREATE TABLE world.coupons (order_ref text PRIMARY KEY, code text NOT NULL);
+CREATE TABLE world.loyalty (customer_id text PRIMARY KEY REFERENCES world.customers(customer_id), points int NOT NULL);
+CREATE TABLE world.loyalty_awards (
+    award_id serial PRIMARY KEY,
+    order_ref text UNIQUE NOT NULL,
+    customer_id text NOT NULL REFERENCES world.customers(customer_id),
+    points int NOT NULL CHECK (points > 0),
+    revoked boolean NOT NULL DEFAULT false
+);
+INSERT INTO world.customers VALUES ('cust-1', 'ada@example.com'), ('cust-2', 'bob@example.com');
+INSERT INTO world.loyalty VALUES ('cust-1', 100), ('cust-2', 50);
 INSERT INTO world.stock VALUES ('WIDGET-1', 50), ('GADGET-2', 20), ('GIZMO-3', 5);
 """
 

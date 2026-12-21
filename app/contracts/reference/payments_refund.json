@@ -1,0 +1,45 @@
+{
+  "id": "payments.refund",
+  "description": "Refund a charge. Irreversible: no allowed operation can take a refund back, so it needs approval before it runs.",
+  "action": {
+    "operation": "payments.refund",
+    "params": {
+      "charge_id": "${input.charge_id}",
+      "amount": "${input.amount}"
+    }
+  },
+  "inputs": [
+    "charge_id",
+    "amount",
+    "order_ref"
+  ],
+  "action_class": "irreversible",
+  "preconditions": [
+    {
+      "read": {
+        "operation": "payments.get_charge",
+        "params": {
+          "order_ref": "${input.order_ref}"
+        }
+      },
+      "expect": {
+        "path": "status",
+        "op": "eq",
+        "value": "succeeded"
+      }
+    }
+  ],
+  "status_check": {
+    "read": {
+      "operation": "payments.get_charge",
+      "params": {
+        "order_ref": "${input.order_ref}"
+      }
+    },
+    "expect": {
+      "path": "refunded_amount",
+      "op": "gte",
+      "value": "${input.amount}"
+    }
+  }
+}

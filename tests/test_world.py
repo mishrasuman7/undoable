@@ -1,8 +1,5 @@
 import inspect
-import json
-import re
 
-import httpx
 import pytest
 
 from app.contracts.operations import OPERATIONS
@@ -142,46 +139,6 @@ def test_fault_fires_only_once(world):
 
 
 # ---------- GitHub, against a fake GitHub ----------
-class FakeGitHub:
-    def __init__(self):
-        self.issues: list[dict] = []
-        self.hide_next_lists = 0  # simulates GitHub's list lagging behind writes
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        path, method = request.url.path, request.method
-        if method == "POST" and path == "/repos/o/r/issues":
-            body = json.loads(request.content)
-            issue = {"number": len(self.issues) + 1, "state": "open", "title": body["title"],
-                     "body": body["body"], "comments": 0}
-            self.issues.append(issue)
-            return httpx.Response(201, json=issue)
-        if method == "GET" and path == "/repos/o/r/issues":
-            visible = list(self.issues)
-            if self.hide_next_lists > 0:
-                self.hide_next_lists -= 1
-                visible = visible[:-1]
-            return httpx.Response(200, json=list(reversed(visible)))
-        m = re.fullmatch(r"/repos/o/r/issues/(\d+)", path)
-        if m:
-            n = int(m.group(1))
-            if n > len(self.issues):
-                return httpx.Response(404, json={"message": "Not Found"})
-            issue = self.issues[n - 1]
-            if method == "PATCH":
-                issue["state"] = json.loads(request.content)["state"]
-            return httpx.Response(200, json=issue)
-        return httpx.Response(500)
-
-
-@pytest.fixture()
-def fake_github():
-    fake = FakeGitHub()
-    client = httpx.Client(transport=httpx.MockTransport(fake), base_url="https://api.github.com")
-    github_world.configure(client=client, repo="o/r")
-    yield fake
-    github_world.configure(None, None)
-
-
 def test_github_create_find_close(fake_github):
     created = run_operation("github.create_issue", {"title": "T", "body": "B", "marker": "order-1"})
     assert created["state"] == "open"
@@ -227,6 +184,27 @@ def test_returned_fields_cover_the_registry(world, fake_github):
     results["github.get_issue"] = run_operation("github.get_issue", {"issue_number": n})
     results["github.find_issue_by_marker"] = run_operation("github.find_issue_by_marker", {"marker": "m"})
     results["github.close_issue"] = run_operation("github.close_issue", {"issue_number": n})
+    n = str(issue["issue_number"])
+    results["github.add_label"] = run_operation("github.add_label", {"issue_number": n, "label": "x"})
+    results["github.has_label"] = run_operation("github.has_label", {"issue_number": n, "label": "x"})
+    results["github.remove_label"] = run_operation("github.remove_label", {"issue_number": n, "label": "x"})
+    cm = run_operation("github.add_comment", {"issue_number": n, "body": "hi"})
+    results["github.add_comment"] = cm
+    results["github.get_comment"] = run_operation("github.get_comment", {"comment_id": str(cm["comment_id"])})
+    results["github.delete_comment"] = run_operation("github.delete_comment", {"comment_id": str(cm["comment_id"])})
+    results["github.reopen_issue"] = run_operation("github.reopen_issue", {"issue_number": n})
+    results["orders.create"] = run_operation("orders.create", {"order_ref": "o1", "sku": "WIDGET-1", "qty": "1"})
+    results["orders.get"] = run_operation("orders.get", {"order_ref": "o1"})
+    results["orders.cancel"] = run_operation("orders.cancel", {"order_ref": "o1"})
+    results["customers.update_email"] = run_operation("customers.update_email", {"customer_id": "cust-1", "new_email": "n@e.c"})
+    results["customers.get"] = run_operation("customers.get", {"customer_id": "cust-1"})
+    results["coupons.apply"] = run_operation("coupons.apply", {"order_ref": "o1", "code": "SAVE5"})
+    results["coupons.get"] = run_operation("coupons.get", {"order_ref": "o1"})
+    results["coupons.remove"] = run_operation("coupons.remove", {"order_ref": "o1"})
+    results["loyalty.award_points"] = run_operation("loyalty.award_points", {"customer_id": "cust-1", "points": "5", "order_ref": "o1"})
+    results["loyalty.get_award"] = run_operation("loyalty.get_award", {"order_ref": "o1"})
+    results["loyalty.get_points"] = run_operation("loyalty.get_points", {"customer_id": "cust-1"})
+    results["loyalty.revoke_points"] = run_operation("loyalty.revoke_points", {"order_ref": "o1"})
     assert set(results) == set(OPERATIONS)
     for name, result in results.items():
         assert set(OPERATIONS[name].returns) <= set(result), name

@@ -1,6 +1,10 @@
 import httpx
 import pytest
 
+from app.scratch_db import use_scratch_database
+
+use_scratch_database()  # tests never touch your real database
+
 from app.world import faults, github_world
 from tests.fake_github import FakeGitHub
 

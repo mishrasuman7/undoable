@@ -1,13 +1,17 @@
 """Ledger check: proves the record survives a crash.
 
 Run from the project root:  python -m scripts.check_ledger
-It starts a separate program that records an intent and then DIES without finishing,
+It runs in a scratch database and starts a separate program that records an intent and then DIES without finishing,
 and checks that the ledger still remembers it. Touches only the `ledger` schema.
 """
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+from app.scratch_db import use_scratch_database
+
+use_scratch_database()  # never touch the real contracts, approvals or ledger
 
 from app.ledger.db import reset_ledger
 from app.ledger.store import Ledger, LedgerError

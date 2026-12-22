@@ -2,11 +2,15 @@
 
 Run from the project root:  python -m scripts.check_gateway
 Shows that an action with no approved contract is blocked, and runs once it is approved.
-Resets the demo world, the ledger and the contract store.
+Runs in a scratch database (your real data is not touched).
 """
 import json
 import sys
 from pathlib import Path
+
+from app.scratch_db import use_scratch_database
+
+use_scratch_database()  # never touch the real contracts, approvals or ledger
 
 from app.contracts.models import load_contract
 from app.contracts.store import ContractStore, reset_registry

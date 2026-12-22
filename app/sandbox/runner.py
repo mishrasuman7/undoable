@@ -16,7 +16,8 @@ import time
 import uuid
 from typing import Callable
 
-from app.contracts.models import REF_PATTERN, Check, Contract, ContractState, Evidence, OperationCall
+from app.contracts.evaluate import holds, resolve
+from app.contracts.models import Check, Contract, ContractState, Evidence
 from app.sandbox.fixtures import FIXTURES, Fixture, Step
 from app.world.registry import run_operation
 
@@ -40,37 +41,8 @@ def _fx_params(params: dict, unique: str, setup: dict) -> dict:
     return {k: _fx(v, unique, setup) for k, v in params.items()}
 
 
-def _resolve(value, ctx: dict):
-    if isinstance(value, str):
-        m = REF_PATTERN.match(value)
-        if m:
-            return ctx[m.group(1)][m.group(2)]
-    return value
-
-
-def _same(a, b) -> bool:
-    if isinstance(a, bool) or isinstance(b, bool):
-        return str(a).lower() == str(b).lower()
-    try:
-        return float(a) == float(b)
-    except (TypeError, ValueError):
-        return str(a) == str(b)
-
-
-def _holds(actual, op: str, expected) -> bool:
-    if op == "exists":
-        return actual is not None
-    if op == "not_exists":
-        return actual is None
-    if op == "eq":
-        return _same(actual, expected)
-    if op == "ne":
-        return not _same(actual, expected)
-    try:
-        a, e = float(actual), float(expected)
-    except (TypeError, ValueError):
-        return False
-    return a >= e if op == "gte" else a <= e
+_resolve = resolve
+_holds = holds
 
 
 def run_sandbox(contract: Contract, fixture: Fixture | None = None, *,

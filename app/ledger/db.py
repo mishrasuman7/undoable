@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS ledger.effects (
 );
 
 ALTER TABLE ledger.effects ADD COLUMN IF NOT EXISTS action_class text;
+ALTER TABLE ledger.effects ADD COLUMN IF NOT EXISTS contract_snapshot jsonb;
 
 CREATE TABLE IF NOT EXISTS ledger.events (
     event_id bigserial PRIMARY KEY,

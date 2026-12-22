@@ -19,6 +19,7 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
+from app.ledger.db import init_ledger
 from app.world.db import connect
 
 RUN_STATUSES = {"running", "failed", "recovering", "recovered", "completed", "needs_human"}
@@ -69,6 +70,7 @@ class Effect:
     intent_at: Any
     finished_at: Any
     action_class: str | None = None
+    contract_snapshot: dict | None = None
 
 
 @dataclass
@@ -86,6 +88,9 @@ def _effect(row: dict) -> Effect:
 
 
 class Ledger:
+    def __init__(self):
+        init_ledger()  # creates or upgrades the tables; never deletes data
+
     # ---------- runs ----------
     def start_run(self, task: str, run_id: str | None = None) -> str:
         run_id = run_id or "run-" + uuid.uuid4().hex[:10]
@@ -132,7 +137,7 @@ class Ledger:
     # ---------- effects ----------
     def record_intent(self, run_id: str, operation: str, params: dict, *,
                       contract_id: str | None = None, inputs: dict | None = None,
-                      action_class: str | None = None) -> Effect:
+                      action_class: str | None = None, contract_snapshot: dict | None = None) -> Effect:
         """Write down what is ABOUT to happen. Call this before the real operation."""
         with connect() as conn, conn.transaction():
             locked = conn.execute("SELECT 1 FROM ledger.runs WHERE run_id=%s FOR UPDATE", (run_id,)).fetchone()
@@ -141,9 +146,10 @@ class Ledger:
             seq = conn.execute("SELECT coalesce(max(seq), 0) + 1 AS n FROM ledger.effects WHERE run_id=%s",
                                (run_id,)).fetchone()["n"]
             row = conn.execute(
-                "INSERT INTO ledger.effects (run_id, seq, operation, contract_id, params, inputs, idempotency_key, action_class) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                (run_id, seq, operation, contract_id, _json(params), _json(inputs), f"{run_id}:{seq}", action_class),
+                "INSERT INTO ledger.effects (run_id, seq, operation, contract_id, params, inputs, idempotency_key, action_class, contract_snapshot) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+                (run_id, seq, operation, contract_id, _json(params), _json(inputs), f"{run_id}:{seq}", action_class,
+                 _json(contract_snapshot)),
             ).fetchone()
             conn.execute("UPDATE ledger.runs SET updated_at=now() WHERE run_id=%s", (run_id,))
             self._event(conn, run_id, row["effect_id"], "intent", {"operation": operation, "seq": seq})

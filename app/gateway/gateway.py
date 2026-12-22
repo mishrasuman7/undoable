@@ -11,7 +11,7 @@ Rules (see Policy):
   - irreversible actions, and values over a limit, need a named human's approval
   - nothing may follow an irreversible action in the same run
 """
-import re
+import json
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -146,7 +146,8 @@ class Gateway:
         # 1. write the intent BEFORE doing anything
         effect = self.ledger.record_intent(
             run_id, operation, resolve_params(contract, inputs, {AUTO_KEY: "pending"} if auto_needed else None),
-            contract_id=contract.id, inputs=inputs, action_class=contract.action_class.value)
+            contract_id=contract.id, inputs=inputs, action_class=contract.action_class.value,
+        contract_snapshot=json.loads(contract.model_dump_json()))
         # 2. the effect's own key makes a retry safe: the same effect always sends the same key
         params = resolve_params(contract, inputs, {AUTO_KEY: effect.idempotency_key} if auto_needed else None)
         if auto_needed:

@@ -42,8 +42,11 @@ def holds(actual, op: str, expected) -> bool:
 def evaluate_check(chk: Check, ctx: dict, runner: Callable, *, attempts: int = 1, delay: float = 0.5,
                    sleep: Callable[[float], None] = time.sleep) -> tuple[bool, str]:
     """Run the read operation and compare. Retries a few times to ride out systems that lag behind writes."""
-    params = {k: resolve(v, ctx) for k, v in chk.read.params.items()}
-    expected = resolve(chk.expect.value, ctx)
+    try:
+        params = {k: resolve(v, ctx) for k, v in chk.read.params.items()}
+        expected = resolve(chk.expect.value, ctx)
+    except KeyError as exc:
+        return False, f"needs the value {exc}, which is not available (it came from a response that was lost)"
     detail = ""
     for attempt in range(max(attempts, 1)):
         try:

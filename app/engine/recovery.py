@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from app.contracts.evaluate import evaluate_check, resolve
-from app.contracts.models import ActionClass, Contract, ContractState, load_contract
+from app.contracts.models import ActionClass, Contract
+from app.engine.resolve import OutcomeResolver, pinned_contract
 from app.ledger.store import Effect, Ledger
 from app.world.db import connect
 from app.world.registry import run_operation
@@ -31,6 +32,7 @@ class RecoveryReport:
     failed: list[dict] = field(default_factory=list)
     left_in_place: list[dict] = field(default_factory=list)
     unresolved: list[dict] = field(default_factory=list)
+    resolved: list[dict] = field(default_factory=list)  # unknown outcomes settled before undoing
 
 
 def _brief(e: Effect, **extra) -> dict:
@@ -40,19 +42,20 @@ def _brief(e: Effect, **extra) -> dict:
 class RecoveryEngine:
     def __init__(self, ledger: Ledger | None = None, runner: Callable = run_operation, *,
                  settle_attempts: int = 4, settle_delay: float = 0.5,
+                 resolve_attempts: int = 5, resolve_delay: float = 1.0,
                  sleep: Callable[[float], None] = time.sleep):
         self.ledger = ledger or Ledger()
         self.runner = runner
         self.settle_attempts = settle_attempts
         self.settle_delay = settle_delay
         self.sleep = sleep
+        self.resolver = OutcomeResolver(self.ledger, runner, attempts=resolve_attempts, delay=resolve_delay,
+                                        sleep=sleep)
 
     # ---------- helpers ----------
-    def _contract(self, effect: Effect) -> Contract | None:
-        if not effect.contract_snapshot:
-            return None
-        contract = load_contract(effect.contract_snapshot)
-        return contract if contract.state == ContractState.APPROVED else None
+    @staticmethod
+    def _contract(effect: Effect) -> Contract | None:
+        return pinned_contract(effect)
 
     @staticmethod
     def _context(effect: Effect) -> dict:
@@ -87,6 +90,7 @@ class RecoveryEngine:
         ledger = self.ledger
         report = RecoveryReport(run_id)
         ledger.set_run_status(run_id, "recovering")
+        report.resolved = self.resolver.resolve_all(run_id)  # first find out what really happened
 
         for effect in ledger.effects_to_undo(run_id):
             if effect.action_class == ActionClass.IRREVERSIBLE.value:
@@ -114,7 +118,13 @@ class RecoveryEngine:
             error = ""
             for i, step in enumerate(contract.undo):
                 try:
-                    self.runner(step.operation, {k: resolve(v, ctx) for k, v in step.params.items()})
+                    params = {k: resolve(v, ctx) for k, v in step.params.items()}
+                except KeyError as exc:
+                    error = (f"undo step {i} ({step.operation}) needs the value {exc} from the original result, "
+                             "which is unknown because the response was lost")
+                    break
+                try:
+                    self.runner(step.operation, params)
                 except Exception as exc:
                     error = f"undo step {i} ({step.operation}) failed: {type(exc).__name__}: {exc}"
                     break

@@ -152,14 +152,14 @@ def test_irreversible_effects_are_left_alone_and_reported(env):
     assert run_operation("email.get_status", {"order_ref": ORDER})["exists"] is True
 
 
-def test_effects_with_an_unknown_outcome_are_reported_not_guessed(env):
+def test_an_outcome_that_cannot_be_settled_is_reported_not_guessed(env):
     _, ledger, gateway, engine, run = env
     gateway.execute(run, "inventory.reserve", RESERVE)
-    faults.arm("payments.charge", "lose_response")
-    assert gateway.execute(run, "payments.charge", CHARGE).status == "unknown"
+    mystery = ledger.record_intent(run, "payments.charge", {"amount": "5"})  # no contract was ever pinned to it
+    ledger.mark_unknown(mystery.effect_id, "timeout")
     report = engine.recover(run)
     assert report.status == "needs_human" and [u["operation"] for u in report.unresolved] == ["payments.charge"]
-    assert stock() == 50 and charge()["status"] == "succeeded"  # the charge was NOT touched
+    assert stock() == 50  # everything that is certain was still undone
 
 
 def test_recovery_uses_the_contract_that_authorised_the_action(env):

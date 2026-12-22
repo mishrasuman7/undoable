@@ -4,7 +4,7 @@ Contracts are data, not code. The engine only ever runs operations listed here.
 Each operation is either a read (safe, no side effects) or a write.
 Only writes marked undo_capable may appear inside an undo plan.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 
@@ -17,6 +17,9 @@ class OperationSpec:
     returns: tuple[str, ...] = ()
     undo_capable: bool = False
     description: str = ""
+    # Repeating the call with the same parameters returns the same result and changes nothing more.
+    # Verified by tests; recovery relies on it to learn the exact result of a call whose response was lost.
+    idempotent: bool = False
 
 
 def _ops(*specs: OperationSpec) -> dict[str, OperationSpec]:
@@ -101,6 +104,11 @@ OPERATIONS: dict[str, OperationSpec] = _ops(
                   ("points",), description="A customer's current points"),
 )
 
+
+
+IDEMPOTENT = {"inventory.reserve", "payments.charge", "orders.create", "loyalty.award_points"}
+for _name in IDEMPOTENT:
+    OPERATIONS[_name] = replace(OPERATIONS[_name], idempotent=True)
 
 
 def get_operation(name: str) -> OperationSpec | None:

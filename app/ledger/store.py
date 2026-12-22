@@ -68,6 +68,7 @@ class Effect:
     error: str | None
     intent_at: Any
     finished_at: Any
+    action_class: str | None = None
 
 
 @dataclass
@@ -130,7 +131,8 @@ class Ledger:
 
     # ---------- effects ----------
     def record_intent(self, run_id: str, operation: str, params: dict, *,
-                      contract_id: str | None = None, inputs: dict | None = None) -> Effect:
+                      contract_id: str | None = None, inputs: dict | None = None,
+                      action_class: str | None = None) -> Effect:
         """Write down what is ABOUT to happen. Call this before the real operation."""
         with connect() as conn, conn.transaction():
             locked = conn.execute("SELECT 1 FROM ledger.runs WHERE run_id=%s FOR UPDATE", (run_id,)).fetchone()
@@ -139,12 +141,21 @@ class Ledger:
             seq = conn.execute("SELECT coalesce(max(seq), 0) + 1 AS n FROM ledger.effects WHERE run_id=%s",
                                (run_id,)).fetchone()["n"]
             row = conn.execute(
-                "INSERT INTO ledger.effects (run_id, seq, operation, contract_id, params, inputs, idempotency_key) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                (run_id, seq, operation, contract_id, _json(params), _json(inputs), f"{run_id}:{seq}"),
+                "INSERT INTO ledger.effects (run_id, seq, operation, contract_id, params, inputs, idempotency_key, action_class) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+                (run_id, seq, operation, contract_id, _json(params), _json(inputs), f"{run_id}:{seq}", action_class),
             ).fetchone()
             conn.execute("UPDATE ledger.runs SET updated_at=now() WHERE run_id=%s", (run_id,))
             self._event(conn, run_id, row["effect_id"], "intent", {"operation": operation, "seq": seq})
+        return _effect(row)
+
+    def update_intent_params(self, effect_id: int, params: dict) -> Effect:
+        """Fill in final parameters (such as the idempotency key) while the effect is still only 'intended'."""
+        with connect() as conn:
+            row = conn.execute("UPDATE ledger.effects SET params=%s WHERE effect_id=%s AND status='intended' RETURNING *",
+                               (_json(params), effect_id)).fetchone()
+        if row is None:
+            raise LedgerError(f"effect {effect_id} is not in the 'intended' state")
         return _effect(row)
 
     def _transition(self, effect_id: int, new_status: str, *, result: Any = None, error: str | None = None) -> Effect:

@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS ledger.effects (
     UNIQUE (run_id, seq)
 );
 
+ALTER TABLE ledger.effects ADD COLUMN IF NOT EXISTS action_class text;
+
 CREATE TABLE IF NOT EXISTS ledger.events (
     event_id bigserial PRIMARY KEY,
     run_id text NOT NULL REFERENCES ledger.runs(run_id),

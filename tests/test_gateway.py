@@ -199,7 +199,8 @@ def test_the_intent_is_written_before_the_call(env):
     seen = []
 
     def spy(operation, params):
-        seen.append([e.status for e in ledger.effects_for_run(run)])
+        if operation == "inventory.reserve":
+            seen.append([e.status for e in ledger.effects_for_run(run)])
         return run_operation(operation, params)
 
     Gateway(store, ledger, runner=spy).execute(run, "inventory.reserve", RESERVE)

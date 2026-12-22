@@ -12,6 +12,7 @@ Rules (see Policy):
   - nothing may follow an irreversible action in the same run
 """
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -20,6 +21,7 @@ import httpx
 from app.contracts.models import REF_PATTERN, ActionClass, Contract, ContractState
 from app.contracts.operations import OPERATIONS
 from app.contracts.store import ContractStore
+from app.engine.baseline import read_status
 from app.gateway.policy import Policy
 from app.ledger.store import Effect, Ledger
 from app.world import faults
@@ -64,11 +66,16 @@ def resolve_params(contract: Contract, inputs: dict, auto: dict | None = None) -
 
 class Gateway:
     def __init__(self, store: ContractStore | None = None, ledger: Ledger | None = None,
-                 policy: Policy | None = None, runner: Callable = run_operation):
+                 policy: Policy | None = None, runner: Callable = run_operation,
+                 baseline_attempts: int = 5, baseline_delay: float = 0.5,
+                 sleep: Callable[[float], None] = time.sleep):
         self.store = store or ContractStore()
         self.ledger = ledger or Ledger()
         self.policy = policy or Policy()
         self.runner = runner
+        self.baseline_attempts = baseline_attempts
+        self.baseline_delay = baseline_delay
+        self.sleep = sleep
 
     # ---------- deciding ----------
     def evaluate(self, run_id: str, operation: str, inputs: dict) -> Decision:
@@ -164,4 +171,18 @@ class Gateway:
             effect = self.ledger.mark_failed(effect.effect_id, message)
             return ExecResult("failed", message, effect=effect)
         effect = self.ledger.mark_succeeded(effect.effect_id, result)
+        self._capture_baseline(effect, contract, inputs)
         return ExecResult("done", result=result, effect=effect)
+
+    def _capture_baseline(self, effect: Effect, contract: Contract, inputs: dict) -> None:
+        """Record how the resource looks right after our action, once the system shows the change."""
+        if contract.status_check is None:
+            return
+        ctx = {"input": {"idempotency_key": effect.idempotency_key, **inputs}, "result": {}}
+        held, output = read_status(contract.status_check, ctx, self.runner, attempts=self.baseline_attempts,
+                                   delay=self.baseline_delay, sleep=self.sleep)
+        if held and output is not None:
+            self.ledger.set_baseline(effect.effect_id, output)
+        else:
+            self.ledger.record_event(effect.run_id, "baseline_missing", {"operation": effect.operation},
+                                     effect.effect_id)

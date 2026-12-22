@@ -101,8 +101,9 @@ def find_issue_by_marker(marker: str) -> dict:
         if "pull_request" in item:
             continue
         if _tag(marker) in (item.get("body") or ""):
-            return {"exists": True, "issue_number": item["number"], "state": item["state"]}
-    return {"exists": False, "issue_number": None, "state": None}
+            return {"exists": True, "issue_number": item["number"], "state": item["state"],
+                    "comment_count": item.get("comments", 0)}
+    return {"exists": False, "issue_number": None, "state": None, "comment_count": None}
 
 
 def _quote(label: str) -> str:

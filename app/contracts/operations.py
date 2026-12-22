@@ -52,7 +52,7 @@ OPERATIONS: dict[str, OperationSpec] = _ops(
     OperationSpec("github.get_issue", "github", "read", ("issue_number",),
                   ("exists", "state", "comment_count"), description="Read an issue"),
     OperationSpec("github.find_issue_by_marker", "github", "read", ("marker",),
-                  ("exists", "issue_number", "state"), description="Find an issue by its marker"),
+                  ("exists", "issue_number", "state", "comment_count"), description="Find an issue by its marker"),
     # --- email (fake outbox) ---
     OperationSpec("email.send", "email", "write", ("order_ref", "to", "subject"),
                   ("email_id", "status"), description="Send an email (cannot be recalled)"),

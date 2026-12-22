@@ -77,6 +77,7 @@ class OutcomeResolver:
 
         result, method = self._result(effect, seen_output)
         self.ledger.mark_succeeded(effect.effect_id, result)
+        self.ledger.set_baseline(effect.effect_id, seen_output)
         self.ledger.record_event(effect.run_id, "resolved", {"operation": effect.operation, "outcome": "happened",
                                  "method": method, "checks": checks}, effect.effect_id)
         return {**record, "outcome": "happened", "method": method, "checks": checks}

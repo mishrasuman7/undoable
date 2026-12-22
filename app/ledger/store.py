@@ -71,6 +71,7 @@ class Effect:
     finished_at: Any
     action_class: str | None = None
     contract_snapshot: dict | None = None
+    baseline: dict | None = None
 
 
 @dataclass
@@ -154,6 +155,14 @@ class Ledger:
             conn.execute("UPDATE ledger.runs SET updated_at=now() WHERE run_id=%s", (run_id,))
             self._event(conn, run_id, row["effect_id"], "intent", {"operation": operation, "seq": seq})
         return _effect(row)
+
+    def set_baseline(self, effect_id: int, baseline: dict) -> None:
+        """Remember how the affected resource looked right after the action (used to spot later outside changes)."""
+        with connect() as conn:
+            row = conn.execute("UPDATE ledger.effects SET baseline=%s WHERE effect_id=%s RETURNING effect_id",
+                               (_json(baseline), effect_id)).fetchone()
+        if row is None:
+            raise LedgerError(f"unknown effect {effect_id}")
 
     def update_intent_params(self, effect_id: int, params: dict) -> Effect:
         """Fill in final parameters (such as the idempotency key) while the effect is still only 'intended'."""

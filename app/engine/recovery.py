@@ -14,6 +14,7 @@ from typing import Callable
 
 from app.contracts.evaluate import evaluate_check, resolve
 from app.contracts.models import ActionClass, Contract
+from app.engine.baseline import differences
 from app.engine.resolve import OutcomeResolver, pinned_contract
 from app.ledger.store import Effect, Ledger
 from app.world.db import connect
@@ -33,6 +34,8 @@ class RecoveryReport:
     left_in_place: list[dict] = field(default_factory=list)
     unresolved: list[dict] = field(default_factory=list)
     resolved: list[dict] = field(default_factory=list)  # unknown outcomes settled before undoing
+    conflicts: list[dict] = field(default_factory=list)  # someone else changed it: needs a person's decision
+    overridden: list[dict] = field(default_factory=list)  # conflicts a named person chose to override
 
 
 def _brief(e: Effect, **extra) -> dict:
@@ -73,8 +76,21 @@ class RecoveryEngine:
                 problems.append(f"invariants[{i}]: {detail}")
         return problems
 
+    def _conflict(self, effect: Effect, contract: Contract, ctx: dict) -> list[str]:
+        """Differences between how the resource looked after our action and how it looks now."""
+        if effect.baseline is None or contract.status_check is None:
+            return ["no baseline was recorded, so it cannot be confirmed that nobody else changed this"]
+        try:
+            params = {k: resolve(v, ctx) for k, v in contract.status_check.read.params.items()}
+            current = self.runner(contract.status_check.read.operation, params)
+        except Exception as exc:
+            return [f"could not read the current state: {type(exc).__name__}: {exc}"]
+        return differences(effect.baseline, current)
+
     # ---------- the main entry point ----------
-    def recover(self, run_id: str) -> RecoveryReport:
+    def recover(self, run_id: str, *, override: dict[int, str] | None = None) -> RecoveryReport:
+        """Undo a failed run. `override` maps an effect id to the NAME of a person who has decided that
+        it may be undone even though someone else changed it since (their choice is recorded)."""
         self.ledger.get_run(run_id)
         lock = connect()
         try:
@@ -82,11 +98,11 @@ class RecoveryEngine:
                                (f"recover:{run_id}",)).fetchone()["ok"]
             if not got:
                 raise RecoveryBusy(f"run '{run_id}' is already being recovered")
-            return self._recover_locked(run_id)
+            return self._recover_locked(run_id, override or {})
         finally:
             lock.close()  # closing the connection releases the lock
 
-    def _recover_locked(self, run_id: str) -> RecoveryReport:
+    def _recover_locked(self, run_id: str, override: dict[int, str]) -> RecoveryReport:
         ledger = self.ledger
         report = RecoveryReport(run_id)
         ledger.set_run_status(run_id, "recovering")
@@ -111,6 +127,18 @@ class RecoveryEngine:
                 ledger.mark_undone(effect.effect_id, {"already_recovered": True})
                 report.undone.append(_brief(effect, already_recovered=True))
                 continue
+
+            changes = self._conflict(effect, contract, ctx)
+            if changes:
+                person = (override.get(effect.effect_id) or "").strip()
+                if not person:
+                    ledger.record_event(run_id, "conflict", {"operation": effect.operation, "differences": changes},
+                                        effect.effect_id)
+                    report.conflicts.append(_brief(effect, differences=changes))
+                    break  # older effects may depend on this one: ask before going any further
+                ledger.record_event(run_id, "conflict_overridden", {"operation": effect.operation, "by": person,
+                                    "differences": changes}, effect.effect_id)
+                report.overridden.append(_brief(effect, by=person, differences=changes))
 
             ledger.record_event(run_id, "undo_intent",
                                 {"operation": effect.operation, "steps": [s.operation for s in contract.undo]},
@@ -142,7 +170,7 @@ class RecoveryEngine:
         for effect in ledger.unresolved_effects(run_id):
             report.unresolved.append(_brief(effect, status=effect.status))
 
-        clean = not (report.failed or report.left_in_place or report.unresolved)
+        clean = not (report.failed or report.left_in_place or report.unresolved or report.conflicts)
         report.status = "recovered" if clean else "needs_human"
         ledger.set_run_status(run_id, report.status)
         return report

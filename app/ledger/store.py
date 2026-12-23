@@ -124,6 +124,30 @@ class Ledger:
                                 "ORDER BY created_at").fetchall()
         return [Run(**r) for r in rows]
 
+    def runs_needing_recovery(self, stale_after: float = 120.0) -> list[Run]:
+        """Runs a worker should pick up: failed ones, ones whose recovery was cut short, and runs
+        that went quiet while still 'running' (the agent probably died). 'needs_human' waits for a person."""
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM ledger.runs WHERE status IN ('failed','recovering') "
+                "OR (status='running' AND updated_at < now() - make_interval(secs => %s)) ORDER BY updated_at",
+                (stale_after,)).fetchall()
+        return [Run(**r) for r in rows]
+
+    def grant_override(self, run_id: str, effect_id: int, by: str) -> None:
+        """A named person allows one effect to be undone despite an outside change; the run is queued again."""
+        if not by or not by.strip():
+            raise LedgerError("an override must name the person who decided it")
+        effect = self.get_effect(effect_id)
+        if effect.run_id != run_id:
+            raise LedgerError(f"effect {effect_id} does not belong to run '{run_id}'")
+        self.record_event(run_id, "override_granted", {"by": by.strip()}, effect_id)
+        self.set_run_status(run_id, "failed")
+
+    def overrides_for_run(self, run_id: str) -> dict[int, str]:
+        return {e.effect_id: e.data["by"] for e in self.events_for_run(run_id)
+                if e.type == "override_granted" and e.effect_id is not None and e.data}
+
     def checkpoint(self, run_id: str, state: dict) -> None:
         with connect() as conn, conn.transaction():
             row = conn.execute("UPDATE ledger.runs SET checkpoint=%s, updated_at=now() WHERE run_id=%s RETURNING run_id",

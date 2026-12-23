@@ -42,6 +42,14 @@ CREATE TABLE IF NOT EXISTS ledger.events (
     at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS events_by_run ON ledger.events (run_id, event_id);
+
+CREATE TABLE IF NOT EXISTS ledger.faults (
+    fault_id serial PRIMARY KEY,
+    operation text NOT NULL,
+    mode text NOT NULL,
+    remaining int NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
 """
 
 

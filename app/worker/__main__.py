@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     for armed in faults.arm_from_env():
         print(f"[worker] fault armed for testing: {armed}", flush=True)
     init_ledger()
+    faults.enable_persistent("worker")  # honour faults armed from the dashboard, including hard crashes
     worker = Worker(poll_interval=args.poll, stale_after=args.stale_after, max_attempts=args.max_attempts,
                     log=lambda m: print(m, flush=True))
     if args.once:

@@ -15,6 +15,8 @@ from typing import Callable
 
 MODES = {"fail_before", "lose_response", "crash_before", "crash_after"}
 _armed: dict[str, list] = {}
+_role: str | None = None  # set when faults armed in the database should be honoured by this process
+CRASHES = ("crash_before", "crash_after")
 
 
 class InjectedFailure(Exception):
@@ -46,10 +48,58 @@ def clear() -> None:
     _armed.clear()
 
 
+def enable_persistent(role: str) -> None:
+    """Honour faults armed in the database. Hard crashes are only honoured when role == 'worker',
+    so arming a crash can never take down the web server."""
+    global _role
+    _role = role
+
+
+def disable_persistent() -> None:
+    global _role
+    _role = None
+
+
+def arm_persistent(operation: str, mode: str, times: int = 1) -> int:
+    from app.world.db import connect
+    if mode not in MODES:
+        raise ValueError(f"unknown fault mode '{mode}'")
+    with connect() as conn:
+        return conn.execute("INSERT INTO ledger.faults (operation, mode, remaining) VALUES (%s,%s,%s) RETURNING fault_id",
+                            (operation, mode, times)).fetchone()["fault_id"]
+
+
+def list_persistent() -> list[dict]:
+    from app.world.db import connect
+    with connect() as conn:
+        return conn.execute("SELECT fault_id, operation, mode, remaining FROM ledger.faults "
+                            "WHERE remaining > 0 ORDER BY fault_id").fetchall()
+
+
+def clear_persistent() -> None:
+    from app.world.db import connect
+    with connect() as conn:
+        conn.execute("DELETE FROM ledger.faults")
+
+
+def _take_persistent(operation: str) -> str | None:
+    from app.world.db import connect
+    skip = "" if _role == "worker" else "AND mode NOT IN ('crash_before', 'crash_after')"
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "UPDATE ledger.faults SET remaining = remaining - 1 WHERE fault_id = ("
+                f"SELECT fault_id FROM ledger.faults WHERE operation=%s AND remaining > 0 {skip} "
+                "ORDER BY fault_id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING mode", (operation,)).fetchone()
+    except Exception:
+        return None  # a missing table must never break a real operation
+    return row["mode"] if row else None
+
+
 def _take(operation: str) -> str | None:
     entry = _armed.get(operation)
     if not entry:
-        return None
+        return _take_persistent(operation) if _role else None
     mode, times = entry
     if times <= 1:
         _armed.pop(operation, None)

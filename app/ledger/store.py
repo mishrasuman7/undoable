@@ -22,7 +22,8 @@ from psycopg.types.json import Jsonb
 from app.ledger.db import init_ledger
 from app.world.db import connect
 
-RUN_STATUSES = {"running", "failed", "recovering", "recovered", "completed", "needs_human"}
+RUN_STATUSES = {"running", "failed", "recovering", "recovered", "completed", "needs_human",
+                "awaiting_approval", "refused"}
 
 EFFECT_TRANSITIONS: dict[str, set[str]] = {
     "intended": {"succeeded", "failed", "unknown"},

@@ -28,6 +28,14 @@ def pinned_contract(effect: Effect) -> Contract | None:
     return contract if contract.state == ContractState.APPROVED else None
 
 
+def effect_context(effect: Effect) -> dict:
+    """Values a contract's ${input.x} and ${result.x} refer to, for an effect that already ran."""
+    inputs = dict(effect.inputs or {})
+    inputs.setdefault("idempotency_key", effect.idempotency_key)
+    result = {k: v for k, v in (effect.result or {}).items() if k != "undo"}
+    return {"input": inputs, "result": result}
+
+
 class OutcomeResolver:
     def __init__(self, ledger: Ledger, runner: Callable, *, attempts: int = 5, delay: float = 1.0,
                  sleep: Callable[[float], None] = time.sleep):

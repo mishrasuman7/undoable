@@ -124,6 +124,11 @@ class Ledger:
                                 "ORDER BY created_at").fetchall()
         return [Run(**r) for r in rows]
 
+    def list_runs(self, limit: int = 20) -> list[Run]:
+        with connect() as conn:
+            rows = conn.execute("SELECT * FROM ledger.runs ORDER BY created_at DESC LIMIT %s", (limit,)).fetchall()
+        return [Run(**r) for r in rows]
+
     def runs_needing_recovery(self, stale_after: float = 120.0) -> list[Run]:
         """Runs a worker should pick up: failed ones, ones whose recovery was cut short, and runs
         that went quiet while still 'running' (the agent probably died). 'needs_human' waits for a person."""

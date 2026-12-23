@@ -15,7 +15,9 @@ from typing import Callable
 from app.contracts.evaluate import evaluate_check, resolve
 from app.contracts.models import ActionClass, Contract
 from app.engine.baseline import differences
-from app.engine.resolve import OutcomeResolver, pinned_contract
+from app.engine.report import build_report
+from app.engine.verify import Verifier
+from app.engine.resolve import OutcomeResolver, effect_context, pinned_contract
 from app.ledger.store import Effect, Ledger
 from app.world.db import connect
 from app.world.registry import run_operation
@@ -36,6 +38,7 @@ class RecoveryReport:
     resolved: list[dict] = field(default_factory=list)  # unknown outcomes settled before undoing
     conflicts: list[dict] = field(default_factory=list)  # someone else changed it: needs a person's decision
     overridden: list[dict] = field(default_factory=list)  # conflicts a named person chose to override
+    document: dict | None = None  # the full recovery report, verified against the real systems
 
 
 def _brief(e: Effect, **extra) -> dict:
@@ -52,6 +55,7 @@ class RecoveryEngine:
         self.settle_attempts = settle_attempts
         self.settle_delay = settle_delay
         self.sleep = sleep
+        self.verifier = Verifier(self.ledger, runner, attempts=settle_attempts, delay=settle_delay, sleep=sleep)
         self.resolver = OutcomeResolver(self.ledger, runner, attempts=resolve_attempts, delay=resolve_delay,
                                         sleep=sleep)
 
@@ -62,10 +66,7 @@ class RecoveryEngine:
 
     @staticmethod
     def _context(effect: Effect) -> dict:
-        inputs = dict(effect.inputs or {})
-        inputs.setdefault("idempotency_key", effect.idempotency_key)
-        result = {k: v for k, v in (effect.result or {}).items() if k != "undo"}
-        return {"input": inputs, "result": result}
+        return effect_context(effect)
 
     def _invariants(self, contract: Contract, ctx: dict, *, settle: bool) -> list[str]:
         problems = []
@@ -172,5 +173,14 @@ class RecoveryEngine:
 
         clean = not (report.failed or report.left_in_place or report.unresolved or report.conflicts)
         report.status = "recovered" if clean else "needs_human"
+
+        # final, independent check: read the real systems again and compare with what the ledger believes
+        verification = self.verifier.verify_run(run_id)
+        if report.status == "recovered" and not verification.fully_recovered:
+            report.status = "needs_human"
+            ledger.record_event(run_id, "verification_failed",
+                                {"mismatches": [m.summary for m in verification.mismatches]})
         ledger.set_run_status(run_id, report.status)
+        report.document = build_report(ledger, run_id, verification)
+        ledger.record_event(run_id, "recovery_report", report.document)
         return report

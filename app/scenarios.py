@@ -3,6 +3,7 @@ in a specific way, and checks that the right thing happens. They are the demo an
 import os
 import subprocess
 import sys
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -145,7 +146,7 @@ def failure(demo: Demo, include_github: bool = True) -> ScenarioResult:
     check = _Checks(r)
     req, before = demo.new_request("failure", include_github), _stock()
     faults.arm(step, "fail_before")
-    out = demo.agent.start(req)
+    out = demo.agent.start(req, auto_recover=False)
     check("the agent stopped at the failing step", out.status == "failed" and step in out.message, out.message)
     check("money was taken and stock held (the problem is real)",
           _charge(req.order_ref)["status"] == "succeeded" and _stock() == before - req.qty)
@@ -166,7 +167,7 @@ def lost_response(demo: Demo, include_github: bool = True) -> ScenarioResult:
     check = _Checks(r)
     req, before = demo.new_request("lost-response", include_github), _stock()
     faults.arm("payments.charge", "lose_response")
-    out = demo.agent.start(req)
+    out = demo.agent.start(req, auto_recover=False)
     check("the agent stopped, unsure about the charge", out.status == "failed" and "unknown" in out.message, out.message)
     check("the customer WAS charged (exactly once)", _charge_rows(req.order_ref) == 1)
     rep = demo.engine.recover(out.run_id)
@@ -187,7 +188,7 @@ def conflict(demo: Demo, include_github: bool = True) -> ScenarioResult:
     check = _Checks(r)
     req, before = demo.new_request("conflict"), _stock()
     faults.arm("email.send", "fail_before")
-    out = demo.agent.start(req)
+    out = demo.agent.start(req, auto_recover=False)
     check("the order failed at the email step", out.status == "failed", out.message)
     run_operation("github.add_comment", {"issue_number": str(_issue(req.order_ref)["issue_number"]),
                                          "body": "A person is looking into this - please leave it open."})
@@ -205,30 +206,42 @@ def conflict(demo: Demo, include_github: bool = True) -> ScenarioResult:
     return _finish(r, out, second)
 
 
-def worker_crash(demo: Demo, include_github: bool = True, python: str = sys.executable) -> ScenarioResult:
+def worker_crash(demo: Demo, include_github: bool = True, python: str = sys.executable,
+                 external_worker: Callable[[], dict] | None = None, wait_seconds: float = 90) -> ScenarioResult:
+    """external_worker: when a background worker is already running (the deployed app), use it instead of
+    starting worker processes here. It must return {"restarts": <how many times it has been restarted>}."""
     r = ScenarioResult("worker_crash", "The recovery worker is killed", [
         "The order fails. The background worker starts undoing it, and is killed right after issuing the refund.",
         "A new worker takes over, notices the refund already happened, and finishes the job."])
     check = _Checks(r)
     req, before = demo.new_request("worker-crash", include_github), _stock()
     faults.arm("email.send", "fail_before")
+    restarts_before = external_worker()["restarts"] if external_worker else 0
+
+    faults.arm_persistent("payments.refund", "crash_after")
     out = demo.agent.start(req)
     check("the order failed", out.status == "failed", out.message)
 
-    def worker() -> subprocess.CompletedProcess:
-        env = {**os.environ, "PYTHONPATH": str(ROOT)}
-        env.pop("UNDOABLE_FAULTS", None)
-        return subprocess.run([python, "-m", "app.worker", "--once"], cwd=ROOT, env=env,
-                              capture_output=True, text=True, timeout=180)
+    if external_worker:
+        deadline = time.time() + wait_seconds
+        while time.time() < deadline and demo.ledger.get_run(out.run_id).status != "recovered":
+            time.sleep(0.5)
+        check("the worker was killed and restarted", external_worker()["restarts"] > restarts_before)
+        check("the replacement worker finished the job", demo.ledger.get_run(out.run_id).status == "recovered")
+    else:
+        def worker() -> subprocess.CompletedProcess:
+            env = {**os.environ, "PYTHONPATH": str(ROOT)}
+            env.pop("UNDOABLE_FAULTS", None)
+            return subprocess.run([python, "-m", "app.worker", "--once"], cwd=ROOT, env=env,
+                                  capture_output=True, text=True, timeout=180)
 
-    faults.arm_persistent("payments.refund", "crash_after")
-    first = worker()
-    check("worker 1 was killed in the middle of the job", first.returncode == 137, f"exit code {first.returncode}")
-    check("the refund had happened but was never written down",
-          _charge(req.order_ref)["status"] == "refunded" and demo.ledger.get_run(out.run_id).status == "recovering")
-    second = worker()
-    check("worker 2 finished the job", second.returncode == 0 and demo.ledger.get_run(out.run_id).status == "recovered",
-          (second.stdout + second.stderr).strip()[-200:])
+        first = worker()
+        check("worker 1 was killed in the middle of the job", first.returncode == 137, f"exit code {first.returncode}")
+        check("the refund had happened but was never written down",
+              _charge(req.order_ref)["status"] == "refunded" and demo.ledger.get_run(out.run_id).status == "recovering")
+        second = worker()
+        check("worker 2 finished the job", second.returncode == 0 and demo.ledger.get_run(out.run_id).status == "recovered",
+              (second.stdout + second.stderr).strip()[-200:])
     check("the customer was refunded exactly once", _charge(req.order_ref)["refunded_amount"] == req.amount_cents)
     check("stock is back", _stock() == before)
     from app.engine.report import latest_report

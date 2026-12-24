@@ -23,7 +23,7 @@ from app.ledger.db import init_ledger
 from app.world.db import connect
 
 RUN_STATUSES = {"running", "failed", "recovering", "recovered", "completed", "needs_human",
-                "awaiting_approval", "refused"}
+                "awaiting_approval", "refused", "failed_manual"}
 
 EFFECT_TRANSITIONS: dict[str, set[str]] = {
     "intended": {"succeeded", "failed", "unknown"},
@@ -124,6 +124,11 @@ class Ledger:
             rows = conn.execute("SELECT * FROM ledger.runs WHERE status IN ('running','recovering') "
                                 "ORDER BY created_at").fetchall()
         return [Run(**r) for r in rows]
+
+    def clear_all(self) -> None:
+        """Delete every run, action, event and armed fault. For the demo's reset button only."""
+        with connect() as conn:
+            conn.execute("TRUNCATE ledger.events, ledger.effects, ledger.runs, ledger.faults RESTART IDENTITY CASCADE")
 
     def list_runs(self, limit: int = 20) -> list[Run]:
         with connect() as conn:

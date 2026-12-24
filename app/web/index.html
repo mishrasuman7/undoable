@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undoable: undo for AI agents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Libre+Franklin:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #e6eaf0; --sheet: #f6f8fb; --ink: #14213d; --ink2: #4a5873; --rule: #c3ccd9;
+  --green: #1e7b4f; --red: #b3261e; --amber: #965800; --blue: #2b50aa;
+  --sans: "Libre Franklin", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+body { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px 48px; }
+
+header { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: end; justify-content: space-between;
+  padding: 28px 0 18px; border-bottom: 3px solid var(--ink); }
+header h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+header p { color: var(--ink2); max-width: 46ch; margin-top: 6px; }
+.status { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .88rem; color: var(--ink2); align-items: center; }
+.status b { color: var(--ink); font-weight: 500; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ink2); margin-right: 6px; }
+.dot.on { background: var(--green); } .dot.off { background: var(--red); }
+
+main { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 0 40px; padding-top: 8px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+section { padding: 20px 0; border-bottom: 1px solid var(--rule); }
+section > h2 { font-size: 1.05rem; font-weight: 800; margin-bottom: 4px; }
+.hint { color: var(--ink2); font-size: .9rem; margin-bottom: 12px; }
+
+button.btn { border: 1.5px solid var(--ink); background: transparent; padding: 7px 14px; cursor: pointer; font-weight: 500; border-radius: 2px; }
+button.btn:hover:not(:disabled) { background: var(--ink); color: var(--sheet); }
+button.btn:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--ink); color: var(--sheet); }
+button.primary:hover:not(:disabled) { background: var(--blue); border-color: var(--blue); }
+button.link { border: 0; background: none; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; }
+
+.scenario { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--rule);
+  background: none; padding: 11px 4px; cursor: pointer; }
+.scenario:first-of-type { border-top: 1.5px solid var(--ink); }
+.scenario:hover:not(:disabled) { background: var(--sheet); }
+.scenario:disabled { opacity: .5; cursor: not-allowed; }
+.scenario strong { display: block; font-weight: 700; }
+.scenario span { color: var(--ink2); font-size: .9rem; }
+
+form.order { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+form.order .wide { grid-column: 1 / -1; }
+label { display: block; font-size: .85rem; color: var(--ink2); }
+input[type=text], input[type=number], input[type=email], select, textarea { width: 100%; padding: 7px 8px; background: var(--sheet);
+  border: 1px solid var(--ink2); border-radius: 2px; margin-top: 2px; }
+textarea { resize: vertical; min-height: 60px; }
+.check { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .95rem; }
+.check input { width: 17px; height: 17px; }
+
+#notice { min-height: 1.6em; padding: 10px 0 0; font-size: .95rem; }
+#notice.error { color: var(--red); font-weight: 500; }
+#notice.busy { color: var(--blue); }
+
+/* the ledger */
+.ledger { background: var(--sheet); border: 1.5px solid var(--ink); padding: 22px 26px; margin-top: 20px; min-height: 340px; }
+.ledger .empty { color: var(--ink2); max-width: 50ch; padding: 40px 0; }
+.run-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; justify-content: space-between; color: var(--ink2); font-size: .9rem; }
+.mono { font-family: var(--mono); font-size: .85rem; }
+.verdict-row { display: flex; gap: 22px; align-items: center; margin: 16px 0 6px; flex-wrap: wrap; }
+.stamp { display: inline-block; border: 4px solid currentColor; padding: 4px 16px 6px; font-size: 1.9rem; font-weight: 800;
+  letter-spacing: -0.01em; transform: rotate(-2.5deg); border-radius: 3px; line-height: 1.15; }
+.good { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--amber); } .quiet { color: var(--ink2); }
+.headline { max-width: 52ch; font-weight: 500; }
+table.actions { width: 100%; border-collapse: collapse; margin-top: 14px; }
+table.actions th { text-align: left; font-weight: 500; color: var(--ink2); font-size: .85rem; padding: 4px 8px 6px 0; border-bottom: 1.5px solid var(--ink); }
+table.actions td { padding: 10px 8px 3px 0; vertical-align: top; }
+table.actions tr.note td { padding: 0 8px 10px 0; border-bottom: 1px solid var(--rule); color: var(--ink2); }
+table.actions td.num { color: var(--ink2); width: 2.2em; font-family: var(--mono); font-size: .85rem; }
+.chip { display: inline-block; border: 1.5px solid currentColor; padding: 0 8px; font-size: .82rem; font-weight: 700; border-radius: 2px; white-space: nowrap; }
+.panel { border-left: 4px solid var(--amber); background: #fff7e8; padding: 10px 14px; margin-top: 18px; }
+.panel h3 { font-size: .98rem; margin-bottom: 4px; }
+.panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.panel input[type=text] { width: 14em; margin: 0; }
+ul.plain { list-style: none; padding: 0; margin: 6px 0 0; }
+ul.plain li { padding: 3px 0; }
+.mark { font-weight: 800; margin-right: 6px; } .mark.p { color: var(--green); } .mark.f { color: var(--red); }
+details { margin-top: 16px; } summary { cursor: pointer; font-weight: 500; }
+.timeline li { font-size: .88rem; color: var(--ink2); display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; }
+
+.lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 40px; margin-top: 8px; }
+table.simple { width: 100%; border-collapse: collapse; font-size: .92rem; }
+table.simple td, table.simple th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--rule); font-weight: 400; }
+table.simple tr.pick { cursor: pointer; } table.simple tr.pick:hover td { background: var(--sheet); }
+table.simple tr.sel td { font-weight: 700; }
+footer { margin-top: 28px; color: var(--ink2); font-size: .92rem; max-width: 80ch; }
+footer li { margin: 4px 0; }
+@media (prefers-reduced-motion: no-preference) { .stamp { transition: transform .15s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Undoable</h1>
+      <p>Undo for AI agents. Break an order on purpose and watch it get put right, then read the proof.</p>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+  </header>
+
+  <main>
+    <div>
+      <section>
+        <h2>Break an order on purpose</h2>
+        <p class="hint">Each one runs a real order against real systems, then recovers it.</p>
+        <div id="scenarios"></div>
+        <div id="notice" role="status"></div>
+      </section>
+
+      <section>
+        <h2>Place your own order</h2>
+        <form class="order" id="orderForm">
+          <label>Product <select id="f-sku"></select></label>
+          <label>Quantity <input id="f-qty" type="number" min="1" max="10" value="2"></label>
+          <label>Total in dollars <input id="f-amount" type="number" min="0.01" step="0.01" value="25.00"></label>
+          <label>Customer email <input id="f-email" type="email" value="ada@example.com"></label>
+          <label class="check wide"><input id="f-issue" type="checkbox" checked> Open a fulfilment ticket on GitHub</label>
+          <label class="check wide"><input id="f-notify" type="checkbox" checked> Send the confirmation email (cannot be undone)</label>
+          <label class="wide">Approve the email in advance, as (leave empty to be asked later)
+            <input id="f-approver" type="text" placeholder="Your name"></label>
+          <label class="wide">Make something go wrong
+            <select id="f-problem">
+              <option value="">Nothing, it should just work</option>
+              <option value="ticket_fails">The ticket step fails</option>
+              <option value="payment_reply_lost">The payment reply is lost</option>
+              <option value="email_fails">The email step fails</option>
+              <option value="email_fails_and_worker_killed">The email fails, then the recovery worker is killed</option>
+            </select></label>
+          <div class="wide"><button class="btn primary" type="submit" id="placeOrder">Place order</button></div>
+        </form>
+        <div id="intake" hidden style="margin-top:14px">
+          <label>Or describe it in words
+            <textarea id="f-words" placeholder="Bob would like three gadgets, 45 dollars, bob@example.com"></textarea></label>
+          <button class="btn" type="button" id="readWords" style="margin-top:6px">Fill the form from my words</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Recovery worker</h2>
+        <p class="hint" id="workerLine"></p>
+        <button class="btn" type="button" id="runWorker">Run the worker once now</button>
+        <div id="faults" style="margin-top:12px"></div>
+      </section>
+    </div>
+
+    <div>
+      <div class="ledger" id="ledger" aria-live="polite"></div>
+      <div class="lower">
+        <section><h2>Recent runs</h2><div id="runs"></div></section>
+        <section><h2>The real systems right now</h2><div id="world"></div></section>
+        <section><h2>Recovery contracts</h2><div id="contracts"></div></section>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <h2 style="font-size:1rem;margin-bottom:6px">How it works</h2>
+    <ul>
+      <li>Every action an agent takes goes through one gateway. It needs a recovery contract that a person approved, and it is written to a ledger before it runs.</li>
+      <li>If something fails, a background worker undoes the earlier actions newest first, using the exact contract that allowed each one.</li>
+      <li>If a reply is lost, it asks the real system what happened, and never repeats a charge. If a person changed something meanwhile, it stops and asks.</li>
+      <li>Afterwards an independent check reads the real systems again. A run only counts as recovered if the ledger and the world agree.</li>
+    </ul>
+    <p style="margin-top:10px">Source code and architecture: <a href="https://github.com/mishrasuman7/undoable">github.com/mishrasuman7/undoable</a>.
+      Payments are simulated; GitHub and the database are real.
+      <button class="link" id="resetBtn" type="button">Reset the demo</button></p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+function el(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) node.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return node;
+}
+const SCENARIOS = {
+  happy: ["Everything works", "A normal order, start to finish."],
+  failure: ["A step fails halfway", "The ticket step fails. Watch the earlier steps get undone."],
+  lost_response: ["A payment response is lost", "The charge goes through but the reply never arrives. No double charge."],
+  conflict: ["A person changes something", "Someone comments on the ticket. Recovery stops and asks."],
+  worker_crash: ["The worker is killed", "The recovery worker dies mid-job. A new one finishes it."],
+};
+const NAMES = { "inventory.reserve": "Reserve stock", "payments.charge": "Charge the customer",
+  "github.create_issue": "Open a fulfilment ticket", "email.send": "Send the confirmation email" };
+const LEDGER_LABEL = { undone: "Undone", failed: "Never happened", succeeded: "Done", undo_failed: "Undo failed",
+  unknown: "Outcome unknown", intended: "Outcome unknown" };
+const VERDICT = { verified: ["Verified", "good"], outstanding: ["Still in place", "warn"], mismatch: ["Mismatch", "bad"],
+  unverifiable: ["Cannot verify", "quiet"] };
+const fmtTime = (t) => t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+
+let state = null, selected = null, detail = null, lastScenario = null, busy = false, freshReport = null;
+
+async function api(path, options) {
+  const res = await fetch(path, { headers: { "content-type": "application/json" }, ...options });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = body.detail;
+    throw new Error(typeof d === "string" ? d : d ? "Please check the details you entered." : res.statusText);
+  }
+  return body;
+}
+function notice(text, kind) { const n = $("#notice"); n.textContent = text || ""; n.className = kind || ""; }
+
+async function watchJob(job, label) {
+  busy = true; render();
+  notice(label, "busy");
+  try {
+    for (;;) {
+      const j = await api("/api/jobs/" + job.id);
+      if (j.status !== "running") {
+        if (j.status === "error") throw new Error(j.error);
+        return j.result;
+      }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  } finally { busy = false; }
+}
+async function start(label, path, body) {
+  notice("");
+  try {
+    const job = await api(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+    const result = await watchJob(job, label);
+    lastScenario = result.checks ? result : null;
+    selected = result.run_id; freshReport = null;
+    notice(result.checks ? (result.passed ? "Finished: every check passed." : "Finished, but a check failed.") : "Order placed.");
+    await refresh();
+  } catch (e) { notice(e.message, "error"); render(); }
+}
+
+/* ---------- drawing ---------- */
+function renderStatus() {
+  const s = $("#status"); s.replaceChildren();
+  if (!state) return;
+  const w = state.worker;
+  s.append(el("span", {}, el("span", { class: "dot " + (w.supervised ? (w.running ? "on" : "off") : "") }),
+    w.supervised ? (w.running ? "Worker running" : "Worker restarting") : "Worker runs on demand"));
+  if (w.supervised) s.append(el("span", {}, "Restarts: ", el("b", {}, w.restarts)));
+  s.append(el("span", {}, "Faults armed: ", el("b", {}, state.faults.length)));
+  s.append(el("span", {}, el("span", { class: "dot " + (state.contracts_ready ? "on" : "off") }),
+    state.contracts_ready ? "Contracts approved" : "Contracts need approval"));
+}
+function renderScenarios() {
+  const box = $("#scenarios"); box.replaceChildren();
+  for (const name of state ? state.scenarios : Object.keys(SCENARIOS)) {
+    const [title, text] = SCENARIOS[name] || [name, ""];
+    box.append(el("button", { class: "scenario", type: "button", disabled: busy || (state && state.busy) || (state && !state.contracts_ready),
+      onclick: () => start("Running: " + title + " ...", "/api/scenarios/" + name + "/run") },
+      el("strong", {}, title), el("span", {}, text)));
+  }
+}
+function renderForm() {
+  const sel = $("#f-sku");
+  if (state && sel.options.length !== state.world.stock.length) {
+    sel.replaceChildren(...state.world.stock.map((r) => el("option", { value: r.sku }, r.sku + " (" + r.available + " in stock)")));
+  } else if (state) {
+    [...sel.options].forEach((o, i) => { o.textContent = state.world.stock[i].sku + " (" + state.world.stock[i].available + " in stock)"; });
+  }
+  $("#intake").hidden = !(state && state.intake_available);
+  $("#placeOrder").disabled = busy || !state || state.busy || !state.contracts_ready;
+}
+function renderWorker() {
+  if (!state) return;
+  const w = state.worker;
+  $("#workerLine").textContent = w.supervised
+    ? "A worker runs in the background and is restarted if it dies. Orders that fail are picked up within a few seconds."
+    : "No background worker here. Press the button to let a worker pick up any failed orders.";
+  const f = $("#faults"); f.replaceChildren();
+  if (state.faults.length) {
+    f.append(el("div", { class: "hint" }, "Armed for the next matching action:"),
+      el("ul", { class: "plain" }, state.faults.map((x) => el("li", { class: "mono" }, x.operation + " : " + x.mode + " (x" + x.remaining + ")"))),
+      el("button", { class: "btn", type: "button", onclick: async () => { await api("/api/faults", { method: "DELETE" }); refresh(); } }, "Clear faults"));
+  }
+}
+function actionName(op) { return NAMES[op] || op; }
+function renderLedger() {
+  const box = $("#ledger"); box.replaceChildren();
+  if (!detail) {
+    box.append(el("p", { class: "empty" }, "No run selected yet. Press one of the buttons on the left. The full record of what happened, and the proof that the real systems agree, will appear here."));
+    return;
+  }
+  const run = detail.run, rep = freshReport || detail.report;
+  box.append(el("div", { class: "run-head" }, el("span", {}, el("span", { class: "mono" }, run.run_id), "  ", run.task),
+    el("span", {}, "Run status: ", el("b", {}, run.status.replace("_", " ")))));
+
+  let label = run.status.replace("_", " "), tone = "quiet", sentence = "Recovery has not run yet for this order.";
+  if (rep) {
+    sentence = rep.headline.replace(/^[A-Z ]+: /, "");
+    if (rep.headline.startsWith("RECOVERED")) { label = "Recovered"; tone = "good"; }
+    else if (rep.headline.startsWith("NEEDS ATTENTION")) { label = "Needs attention"; tone = "bad"; }
+    else if (rep.headline.startsWith("NEEDS A PERSON")) { label = "Needs a person"; tone = "warn"; }
+  } else if (run.status === "completed") { label = "Completed"; tone = "good"; sentence = "Every step worked, so nothing needed undoing."; }
+  else if (run.status === "awaiting_approval") { label = "Waiting"; tone = "warn"; sentence = "A person must approve the next step before it runs."; }
+  else if (run.status === "failed" || run.status === "failed_manual" || run.status === "recovering") { label = "Failed"; tone = "bad"; sentence = "A step failed. Recovery is under way or waiting for a worker."; }
+  box.append(el("div", { class: "verdict-row" }, el("div", { class: "stamp " + tone }, label), el("p", { class: "headline" }, sentence)));
+
+  if (lastScenario && lastScenario.run_id === run.run_id) {
+    box.append(el("details", { open: true }, el("summary", {}, "What this scenario checked (" + lastScenario.checks.filter((c) => c.passed).length + " of " + lastScenario.checks.length + " passed)"),
+      el("ul", { class: "plain" }, lastScenario.checks.map((c) => el("li", {},
+        el("span", { class: "mark " + (c.passed ? "p" : "f") }, c.passed ? "Passed" : "Failed"), c.name,
+        c.detail ? el("span", { class: "quiet" }, " (" + c.detail + ")") : null)))));
+  }
+
+  const rows = rep ? rep.effects.slice() : detail.effects.map((e) => ({ seq: e.seq, operation: e.operation, ledger_status: e.status,
+    verdict: null, summary: e.error || "", checks: [] }));
+  rows.sort((a, b) => b.seq - a.seq);
+  if (rows.length) {
+    const tbody = el("tbody");
+    for (const r of rows) {
+      const v = r.verdict ? VERDICT[r.verdict] : null;
+      tbody.append(el("tr", {}, el("td", { class: "num" }, "#" + r.seq), el("td", {}, el("strong", {}, actionName(r.operation))),
+        el("td", {}, LEDGER_LABEL[r.ledger_status] || r.ledger_status),
+        el("td", {}, v ? el("span", { class: "chip " + v[1] }, v[0]) : "")));
+      if (r.summary) tbody.append(el("tr", { class: "note" }, el("td", {}), el("td", { colspan: 3, class: "mono" }, r.summary)));
+    }
+    box.append(el("table", { class: "actions" }, el("thead", {}, el("tr", {}, el("th", {}), el("th", {}, "Action"),
+      el("th", {}, "What the ledger says"), el("th", {}, "Real systems"))), tbody));
+  }
+
+  if (rep && rep.decisions && rep.decisions.length) {
+    box.append(el("h3", { style: "margin-top:18px;font-size:.98rem" }, "Decisions made by people"),
+      el("ul", { class: "plain" }, rep.decisions.map((d) => el("li", {}, el("b", {}, d.by), " " + d.what))));
+  }
+  renderNeeds(box);
+
+  if (rep) box.append(el("div", { style: "margin-top:16px" }, el("button", { class: "btn", type: "button", onclick: verifyNow }, "Check again against the real systems"),
+    el("span", { class: "hint", style: "margin-left:10px" }, freshReport ? "Showing a fresh check from " + fmtTime(rep.generated_at) : "")));
+  if (detail.events.length) {
+    box.append(el("details", {}, el("summary", {}, "Timeline (" + detail.events.length + " events)"),
+      el("ul", { class: "plain timeline" }, detail.events.map((e) => el("li", {}, el("span", { class: "mono" }, fmtTime(e.at)),
+        el("span", {}, e.type.replace(/_/g, " ") + (e.data && e.data.operation ? ": " + e.data.operation : e.data && e.data.status ? ": " + e.data.status : "")))))));
+  }
+}
+function nameBox(id, placeholder) { return el("input", { type: "text", id, placeholder: placeholder || "Your name", "aria-label": "Your name" }); }
+function renderNeeds(box) {
+  if (detail.awaiting_approval) {
+    const input = nameBox("approver");
+    box.append(el("div", { class: "panel" }, el("h3", {}, "Waiting for your approval"),
+      el("p", {}, "The next step cannot be undone once it runs, so a named person has to approve it."),
+      el("div", { class: "row" }, input, el("button", { class: "btn primary", type: "button", onclick: async () => {
+        try { await api("/api/runs/" + detail.run.run_id + "/approve", { method: "POST", body: JSON.stringify({ by: input.value }) }); notice("Approved. The order continued."); refresh(); }
+        catch (e) { notice(e.message, "error"); } } }, "Approve and continue"))));
+  }
+  for (const c of detail.pending_conflicts) {
+    const input = nameBox("by-" + c.effect_id);
+    box.append(el("div", { class: "panel" }, el("h3", {}, "Someone else changed " + actionName(c.operation).toLowerCase()),
+      el("p", { class: "mono" }, c.differences.join("; ")),
+      el("p", {}, "Recovery stopped so it does not overwrite their work. A named person can allow it to go ahead."),
+      el("div", { class: "row" }, input, el("button", { class: "btn primary", type: "button", onclick: async () => {
+        try { await api("/api/runs/" + detail.run.run_id + "/override", { method: "POST", body: JSON.stringify({ by: input.value, effect_id: c.effect_id }) });
+          notice("Allowed. The worker will finish the recovery." + (state.worker.supervised ? "" : " Press \"Run the worker once now\".")); refresh(); }
+        catch (e) { notice(e.message, "error"); } } }, "Allow the undo anyway"))));
+  }
+}
+function renderRuns(runs) {
+  const box = $("#runs"); box.replaceChildren();
+  if (!runs.length) { box.append(el("p", { class: "hint" }, "No runs yet.")); return; }
+  box.append(el("table", { class: "simple" }, el("tbody", {}, runs.slice(0, 12).map((r) =>
+    el("tr", { class: "pick" + (r.run_id === selected ? " sel" : ""), tabindex: 0, onclick: () => { selected = r.run_id; freshReport = null; refresh(); },
+      onkeydown: (e) => { if (e.key === "Enter") { selected = r.run_id; freshReport = null; refresh(); } } },
+      el("td", {}, r.task.replace("order ", "")), el("td", {}, r.status.replace("_", " ")), el("td", { class: "mono" }, fmtTime(r.created_at)))))));
+}
+function renderWorld() {
+  if (!state) return;
+  const w = state.world, box = $("#world"); box.replaceChildren(
+    el("table", { class: "simple" }, el("tbody", {},
+      w.stock.map((r) => el("tr", {}, el("th", {}, r.sku), el("td", {}, r.available + " in stock"))),
+      el("tr", {}, el("th", {}, "Charges"), el("td", {}, w.charges.active + " active, " + w.charges.refunded + " refunded")),
+      el("tr", {}, el("th", {}, "Stock held"), el("td", {}, w.reservations_held + " reservations")),
+      el("tr", {}, el("th", {}, "Emails sent"), el("td", {}, w.emails_sent)))));
+}
+function renderContracts() {
+  if (!state) return;
+  const box = $("#contracts"); box.replaceChildren(el("table", { class: "simple" }, el("tbody", {}, state.contracts.map((c) =>
+    el("tr", { title: c.description }, el("td", {}, el("span", { class: "mono" }, c.id)), el("td", {}, c.action_class),
+      el("td", {}, c.state === "approved" ? "approved by " + c.approved_by : c.state))))));
+}
+function render() { renderStatus(); renderScenarios(); renderForm(); renderWorker(); renderLedger(); renderWorld(); renderContracts(); }
+
+async function verifyNow() {
+  try { freshReport = await api("/api/runs/" + selected + "/verify", { method: "POST" }); render(); }
+  catch (e) { notice(e.message, "error"); }
+}
+async function refresh() {
+  try {
+    state = await api("/api/state");
+    const runs = await api("/api/runs");
+    if (!selected && runs.length) selected = runs[0].run_id;
+    detail = selected ? await api("/api/runs/" + selected).catch(() => null) : null;
+    renderRuns(runs); render();
+  } catch (e) { notice("Cannot reach the server: " + e.message, "error"); }
+}
+
+$("#orderForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  start("Placing the order ...", "/api/orders", {
+    sku: $("#f-sku").value, qty: Number($("#f-qty").value), amount_cents: Math.round(Number($("#f-amount").value) * 100),
+    customer_email: $("#f-email").value, create_issue: $("#f-issue").checked, notify_customer: $("#f-notify").checked,
+    pre_approve_by: $("#f-approver").value.trim() || null, problem: $("#f-problem").value || null });
+});
+$("#readWords").addEventListener("click", async () => {
+  notice("Reading your order ...", "busy");
+  try {
+    const o = await api("/api/intake", { method: "POST", body: JSON.stringify({ text: $("#f-words").value }) });
+    $("#f-sku").value = o.sku; $("#f-qty").value = o.qty; $("#f-amount").value = (o.amount_cents / 100).toFixed(2); $("#f-email").value = o.customer_email;
+    notice("Filled in. Check the details, then place the order.");
+  } catch (e) { notice(e.message, "error"); }
+});
+$("#runWorker").addEventListener("click", async () => {
+  notice("Running the worker ...", "busy");
+  try { const r = await api("/api/worker/run-once", { method: "POST" });
+    notice(r.exit_code === 137 ? "The worker was killed mid-job (exit code 137). Press again to let a new one finish." : "The worker finished a pass.");
+    refresh(); } catch (e) { notice(e.message, "error"); }
+});
+$("#resetBtn").addEventListener("click", async () => {
+  if (!confirm("Reset the demo? This clears all runs and restores the stock.")) return;
+  const token = new URLSearchParams(location.search).get("admin");
+  try { await api("/api/reset", { method: "POST", headers: token ? { "content-type": "application/json", "x-admin-token": token } : undefined });
+    selected = null; detail = null; lastScenario = null; notice("The demo was reset."); refresh(); }
+  catch (e) { notice(e.message, "error"); }
+});
+refresh(); setInterval(refresh, 2500);
+</script>
+<noscript><p style="padding:24px">This page needs JavaScript to show the live demo.</p></noscript>
+</body>
+</html>

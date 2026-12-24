@@ -26,7 +26,8 @@ class OrderAgent:
     def __init__(self, gateway: Gateway, ledger: Ledger, store: ContractStore):
         self.gateway, self.ledger, self.store = gateway, ledger, store
 
-    def start(self, req: OrderRequest) -> OrderOutcome:
+    def start(self, req: OrderRequest, *, auto_recover: bool = True) -> OrderOutcome:
+        """auto_recover=False leaves a failed run as 'failed_manual' so the background worker ignores it."""
         plan = plan_order(req, self.store)
         run_id = self.ledger.start_run(f"order {req.order_ref}")
 
@@ -42,7 +43,7 @@ class OrderAgent:
 
         self.ledger.checkpoint(run_id, {"request": req.model_dump(), "plan": [s.as_dict() for s in plan],
                                         "next": 0, "steps": []})
-        return self._run(run_id, req, plan, 0, [])
+        return self._run(run_id, req, plan, 0, [], auto_recover)
 
     def resume(self, run_id: str, approved_by: str) -> OrderOutcome:
         """Continue an order that paused for approval."""
@@ -54,9 +55,10 @@ class OrderAgent:
         req = OrderRequest.model_validate({**saved["request"], "approved_by": approved_by.strip()})
         plan = [PlannedStep(**s) for s in saved["plan"]]
         self.ledger.set_run_status(run_id, "running")
-        return self._run(run_id, req, plan, saved["next"], saved["steps"])
+        return self._run(run_id, req, plan, saved["next"], saved["steps"], True)
 
-    def _run(self, run_id: str, req: OrderRequest, plan: list[PlannedStep], start: int, done: list[dict]) -> OrderOutcome:
+    def _run(self, run_id: str, req: OrderRequest, plan: list[PlannedStep], start: int, done: list[dict],
+             auto_recover: bool = True) -> OrderOutcome:
         steps = list(done)
         for i in range(start, len(plan)):
             step = plan[i]
@@ -72,7 +74,7 @@ class OrderAgent:
                                                 "plan": [s.as_dict() for s in plan], "next": i, "steps": steps[:-1]})
                 self.ledger.set_run_status(run_id, "awaiting_approval")
                 return OrderOutcome(run_id, "awaiting_approval", steps, f"waiting for a person to approve: {result.reason}")
-            self.ledger.set_run_status(run_id, "failed")
+            self.ledger.set_run_status(run_id, "failed" if auto_recover else "failed_manual")
             steps += [{"operation": s.operation, "status": "not run", "reason": ""} for s in plan[i + 1:]]
             return OrderOutcome(run_id, "failed", steps, f"{step.operation} {result.status}: {result.reason}")
         self.ledger.set_run_status(run_id, "completed")

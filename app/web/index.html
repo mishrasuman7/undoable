@@ -207,7 +207,12 @@ const LEDGER_LABEL = { undone: "Undone", failed: "Never happened", succeeded: "D
   unknown: "Outcome unknown", intended: "Outcome unknown" };
 const VERDICT = { verified: ["Verified", "good"], outstanding: ["Still in place", "warn"], mismatch: ["Mismatch", "bad"],
   unverifiable: ["Cannot verify", "quiet"] };
-const fmtTime = (t) => t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+const fmtTime = (t) => {
+  if (!t) return "";
+  const d = new Date(t), now = new Date();
+  const clock = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return d.toDateString() === now.toDateString() ? clock : d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + clock;
+};
 
 let state = null, selected = null, detail = null, lastScenario = null, busy = false, freshReport = null;
 
@@ -306,6 +311,7 @@ function renderLedger() {
   let label = run.status.replace("_", " "), tone = "quiet", sentence = "Recovery has not run yet for this order.";
   if (rep) {
     sentence = rep.headline.replace(/^[A-Z ]+: /, "");
+    sentence = sentence.charAt(0).toUpperCase() + sentence.slice(1);
     if (rep.headline.startsWith("RECOVERED")) { label = "Recovered"; tone = "good"; }
     else if (rep.headline.startsWith("NEEDS ATTENTION")) { label = "Needs attention"; tone = "bad"; }
     else if (rep.headline.startsWith("NEEDS A PERSON")) { label = "Needs a person"; tone = "warn"; }
